@@ -3,7 +3,15 @@
  */
 
 (function () {
-  const store = new Store();
+  const photos = new PhotoStore();
+  photos.init().then(start);
+
+  /*
+   * start — Lance l'application une fois les photos chargées.
+   * Entrée : aucune. Sortie : aucune.
+   */
+  function start() {
+  const store = new Store(photos);
   let ui = null;
   let deferred_install = null;
 
@@ -26,7 +34,9 @@
       CIRCLES.map(function (c) { return "<div><i style='background:" + c.color + "'></i>" + escapeHtml(c.name) + "</div>"; }).join("") +
       "<hr>" + FEELINGS.map(function (f) {
         return "<div><s style='border-top:3px " + (f.value === 3 ? "dashed" : "solid") + " " + f.color + "'></s>" + escapeHtml(f.name) + "</div>";
-      }).join("") + "<hr><div><i class='ring-overdue'></i>À recontacter</div></details>";
+      }).join("") + "<hr>" + ["green", "yellow", "red"].map(function (k) {
+        return "<div><i class='ring-status' style='border-color:" + CONTACT_STATUS[k].color + "'></i>" + CONTACT_STATUS[k].name + "</div>";
+      }).join("") + "</details>";
   }
 
   /*
@@ -77,10 +87,11 @@
     else if (action === "fit") graph.fit();
     else if (action === "png") downloadBlob(graph.exportPng(), "social-" + stamp + ".png");
     else if (action === "export") {
-      downloadBlob(new Blob([JSON.stringify(store.data, null, 2)], { type: "application/json" }), "social-" + stamp + ".json");
+      downloadBlob(new Blob([JSON.stringify(store.exportData())], { type: "application/json" }), "social-" + stamp + ".json");
       localStorage.setItem("social.last_backup", stamp);
       ui.toast("Sauvegarde téléchargée");
     } else if (action === "import") document.getElementById("id-input-import").click();
+    else if (action === "settings") ui.openSettings();
     else if (action === "demo") {
       store.replace(createDemoData(), "demo");
       graph.layout(false);
@@ -160,7 +171,9 @@
     const file = evt.target.files[0];
     if (!file) return;
     file.text().then(function (text) {
-      const data = normalizeData(JSON.parse(text));
+      const raw = JSON.parse(text);
+      const data = normalizeData(raw);
+      store.importPhotos(raw);
       store.replace(data, "import");
       ui.toast(data.people.length + " personnes importées", { label: "Annuler", run: function () { store.undo(); } });
     }).catch(function (err) {
@@ -195,9 +208,12 @@
     document.getElementById("id-button-install").hidden = false;
   });
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () {
+    const register = function () {
       navigator.serviceWorker.register("sw.js").catch(function (err) { console.warn("Service worker non enregistré", err); });
-    });
+    };
+    // le démarrage attend les photos : la page peut déjà être chargée à ce moment-là
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register);
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
@@ -210,6 +226,8 @@
     document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("is-active", b.dataset.view === saved_view); });
     graph.view = saved_view;
   }
+  const known_ids = new Set([ME_ID].concat(store.data.people.map(function (p) { return p.id; })));
+  photos.keepOnly(known_ids);
   graph.sync(true);
   updateEmptyState();
   if (store.data.people.length > 20) {
@@ -217,5 +235,6 @@
     if (!last || daysSince(last) > 30) {
       ui.toast("Pense à sauvegarder ta carte", { label: "Sauvegarder", run: function () { runMenuAction("export"); } });
     }
+  }
   }
 })();

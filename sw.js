@@ -2,13 +2,14 @@
  * sw.js — Service worker : met l'app en cache pour qu'elle marche hors-ligne.
  * Stratégie : réseau d'abord (pour avoir les mises à jour), cache en secours.
  */
-const CACHE_NAME = "social-v2";
+const CACHE_NAME = "social-v3";
 const APP_FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
   "css/social.css",
   "js/model.js",
+  "js/photos.js",
   "js/store.js",
   "js/graph.js",
   "js/ui.js",

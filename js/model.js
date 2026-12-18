@@ -10,11 +10,11 @@
 /* Cercles de Dunbar : taille théorique, fréquence de contact conseillée (jours).
    Palette douce et apaisante (pas de rouge) : du doré chaleureux au centre vers des bleus / lavande. */
 const CIRCLES = [
-  { id: 1, name: "Intime",        limit: 5,    contact_days: 7,   color: "#f6c87a", hint: "Les personnes vers qui tu te tournes en cas de crise." },
-  { id: 2, name: "Proches",       limit: 15,   contact_days: 30,  color: "#86d9c4", hint: "Les amis très proches, la famille proche." },
-  { id: 3, name: "Amis",          limit: 50,   contact_days: 90,  color: "#86c3ee", hint: "Tu les inviterais à une grande fête." },
-  { id: 4, name: "Connaissances", limit: 150,  contact_days: 365, color: "#a9afef", hint: "Tu sais qui ils sont et ce qui vous lie." },
-  { id: 5, name: "Réseau",        limit: 500,  contact_days: 0,   color: "#c9bfe3", hint: "Les visages et noms que tu reconnais." }
+  { id: 1, name: "Intime",        limit: 5, color: "#f6c87a", hint: "Les personnes vers qui tu te tournes en cas de crise." },
+  { id: 2, name: "Proches",       limit: 15, color: "#86d9c4", hint: "Les amis très proches, la famille proche." },
+  { id: 3, name: "Amis",          limit: 50, color: "#86c3ee", hint: "Tu les inviterais à une grande fête." },
+  { id: 4, name: "Connaissances", limit: 150, color: "#a9afef", hint: "Tu sais qui ils sont et ce qui vous lie." },
+  { id: 5, name: "Réseau",        limit: 500, color: "#c9bfe3", hint: "Les visages et noms que tu reconnais." }
 ];
 
 /* Ressenti d'une liaison : échelle à 5 crans, du vert (s'apprécient) au rouge (se détestent). */
@@ -42,6 +42,66 @@ const DEFAULT_GROUPS = ["Famille", "Amis", "Travail", "Études", "Sport", "Voisi
 /* Palette pour colorer automatiquement les groupes (tons doux, sans rouge). */
 const GROUP_PALETTE = ["#f6c87a", "#86d9c4", "#86c3ee", "#a9afef", "#d7b8f0", "#9fd9a0", "#f3b58f", "#7fd3e0", "#e3c6a0", "#b6c8f5"];
 
+/* Couleurs du statut de contact (anneau autour de la photo). */
+const CONTACT_STATUS = {
+  green:  { name: "À jour",          color: "#3fbf7f" },
+  yellow: { name: "Bientôt",         color: "#e6cf5c" },
+  red:    { name: "À recontacter",   color: "#e5534b" },
+  none:   { name: "Pas de suivi",    color: "#5b6a92" }
+};
+
+/*
+ * Paramètres par défaut (tous modifiables dans « Paramètres ») :
+ *  - contact[cercle] = { green: jours, red: jours } : vert jusqu'à `green` jours après le dernier contact,
+ *    rouge à partir de `red` jours, jaune entre les deux. green = 0 et red = 0 : pas de suivi pour ce cercle.
+ *  - no_date : couleur des personnes suivies sans date de contact ("red", "yellow" ou "none").
+ *  - show_ring : afficher l'anneau de couleur sur la carte.
+ */
+const DEFAULT_SETTINGS = {
+  contact: {
+    1: { green: 7,   red: 14 },
+    2: { green: 30,  red: 60 },
+    3: { green: 90,  red: 180 },
+    4: { green: 365, red: 730 },
+    5: { green: 0,   red: 0 }
+  },
+  no_date: "none",
+  show_ring: true
+};
+
+/*
+ * normalizeSettings — Complète / corrige des paramètres (valeurs par défaut si absentes).
+ * Entrée : raw (objet quelconque). Sortie : objet paramètres propre.
+ */
+function normalizeSettings(raw) {
+  raw = raw || {};
+  const settings = { contact: {}, no_date: ["red", "yellow", "none"].indexOf(raw.no_date) !== -1 ? raw.no_date : DEFAULT_SETTINGS.no_date,
+    show_ring: raw.show_ring !== false };
+  CIRCLES.forEach(function (c) {
+    const given = (raw.contact || {})[c.id] || {};
+    const fallback = DEFAULT_SETTINGS.contact[c.id];
+    const green = Math.max(0, Math.round(Number(given.green !== undefined ? given.green : fallback.green)) || 0);
+    let red = Math.max(0, Math.round(Number(given.red !== undefined ? given.red : fallback.red)) || 0);
+    if (green && red < green) red = green;
+    settings.contact[c.id] = { green: green, red: red };
+  });
+  return settings;
+}
+
+/*
+ * getContactStatus — Statut de contact d'une personne selon la date du dernier contact et les paramètres.
+ * Entrée : person, settings. Sortie : "green" | "yellow" | "red" | "none".
+ */
+function getContactStatus(person, settings) {
+  const rule = settings.contact[person.circle];
+  if (!rule || (!rule.green && !rule.red)) return "none";
+  const days = daysSince(person.last_contact);
+  if (days === null) return settings.no_date;
+  if (days <= rule.green) return "green";
+  if (days < rule.red) return "yellow";
+  return "red";
+}
+
 const ME_ID = "me";
 const SCHEMA_VERSION = 2;
 
@@ -63,7 +123,8 @@ function createEmptyData(name) {
     me: { id: ME_ID, name: name || "Moi" },
     people: [],
     links: [],
-    group_colors: {}
+    group_colors: {},
+    settings: normalizeSettings()
   };
 }
 
@@ -148,14 +209,12 @@ function daysSince(iso) {
 }
 
 /*
- * isOverdue — Indique si on devrait recontacter la personne selon son cercle.
- * Entrée : person. Sortie : boolean.
+ * isOverdue — Indique si on devrait recontacter la personne (statut jaune ou rouge).
+ * Entrée : person, settings. Sortie : boolean.
  */
-function isOverdue(person) {
-  const circle = getCircle(person.circle);
-  if (!circle.contact_days) return false;
-  const days = daysSince(person.last_contact);
-  return days === null ? person.circle <= 2 : days > circle.contact_days;
+function isOverdue(person, settings) {
+  const status = getContactStatus(person, settings);
+  return status === "red" || status === "yellow";
 }
 
 /*
@@ -182,10 +241,12 @@ function normalizeData(raw) {
   if (!raw || !Array.isArray(raw.people)) throw new Error("Fichier invalide : liste « people » manquante.");
   const data = createEmptyData(raw.me && raw.me.name);
   data.group_colors = raw.group_colors || {};
+  data.settings = normalizeSettings(raw.settings);
   const known_ids = new Set([ME_ID]);
   raw.people.forEach(function (p) {
     if (!p || !p.name) return;
     const person = createPerson(p);
+    delete person.photo; // les photos sont stockées à part (IndexedDB)
     person.circle = Math.min(5, Math.max(1, Number(person.circle) || 3));
     person.groups = Array.isArray(person.groups) ? person.groups.filter(Boolean) : [];
     if (known_ids.has(person.id)) person.id = createId("p");

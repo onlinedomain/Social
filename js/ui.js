@@ -75,6 +75,10 @@ class Ui {
   openDialog(html) {
     this.dialog_body.innerHTML = html;
     if (!this.dialog.open) this.dialog.showModal();
+    // le focus va sur la boîte elle-même : aucun champ n'est sélectionné, donc pas de clavier sur téléphone
+    this.dialog.setAttribute("tabindex", "-1");
+    this.dialog.focus();
+    this.dialog.scrollTop = 0;
     const self = this;
     this.dialog_body.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = function () { self.closeDialog(); }; });
     return this.dialog_body;
@@ -222,6 +226,64 @@ class Ui {
     });
   }
 
+  /*
+   * avatarHtml — Photo ronde (ou initiales) d'une personne.
+   * Entrée : id, name (string), size ("big" | "small"). Sortie : string HTML.
+   */
+  avatarHtml(id, name, size) {
+    const photo = id ? this.store.photos.get(id) : "";
+    const initials = (name || "?").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
+    return "<div class='avatar avatar-" + (size || "big") + "'>" +
+      (photo ? "<img src='" + photo + "' alt=''>" : "<span>" + escapeHtml(initials) + "</span>") + "</div>";
+  }
+
+  /*
+   * photoPickerHtml — Bloc photo : aperçu + bouton pour choisir une image du téléphone.
+   * Entrée : id (string ou null pour une nouvelle personne), name (string). Sortie : string HTML.
+   */
+  photoPickerHtml(id, name) {
+    const has_photo = id && this.store.photos.get(id);
+    return "<div class='photo-picker'>" + this.avatarHtml(id, name, "big") +
+      "<div class='photo-actions'><label class='button-like'>" + (has_photo ? "Changer la photo" : "Choisir une photo") +
+      "<input type='file' accept='image/*' data-photo-input hidden></label>" +
+      (has_photo ? "<button type='button' class='danger small' data-photo-remove>Retirer</button>" : "") + "</div></div>";
+  }
+
+  /*
+   * bindPhotoPicker — Gère le choix d'une photo (recadrage + compression).
+   * Entrée : root (HTMLElement), on_change(data_url) appelé avec la nouvelle photo ("" si retirée). Sortie : aucune.
+   */
+  bindPhotoPicker(root, on_change) {
+    const self = this;
+    const input = root.querySelector("[data-photo-input]");
+    if (input) input.addEventListener("change", function () {
+      const file = input.files[0];
+      if (!file) return;
+      resizePhoto(file).then(function (data_url) {
+        const avatar = root.querySelector(".photo-picker .avatar");
+        if (avatar) avatar.innerHTML = "<img src='" + data_url + "' alt=''>";
+        on_change(data_url);
+      }).catch(function () { self.toast("Image illisible"); });
+    });
+    const remove = root.querySelector("[data-photo-remove]");
+    if (remove) remove.onclick = function () { on_change(""); };
+  }
+
+  /*
+   * statusText — Phrase décrivant le statut de contact d'une personne.
+   * Entrée : person. Sortie : string HTML.
+   */
+  statusText(person) {
+    const status = this.store.getStatus(person);
+    const rule = this.store.getSettings().contact[person.circle];
+    const circle = getCircle(person.circle);
+    if (status === "none") {
+      return rule && (rule.green || rule.red) ? "Pas encore de date de contact." : "Pas de suivi pour le cercle " + escapeHtml(circle.name) + ".";
+    }
+    return "<b style='color:" + CONTACT_STATUS[status].color + "'>" + CONTACT_STATUS[status].name + "</b> · vert jusqu'à " + rule.green +
+      " j, rouge à partir de " + rule.red + " j (cercle " + escapeHtml(circle.name) + ")";
+  }
+
   /* ------------------------------------------------------------------ */
   /* Ajouter une personne                                                */
   /* ------------------------------------------------------------------ */
@@ -238,6 +300,7 @@ class Ui {
       "<h2>Ajouter</h2>" +
       "<div class='tabs'><button class='is-active' data-tab='one'>Une personne</button><button data-tab='many'>Plusieurs d'un coup</button></div>" +
       "<form id='id-form-add-one' data-pane='one'>" +
+        this.photoPickerHtml(null, "") +
         "<label>Nom<input name='name' required autocomplete='off' placeholder='Prénom Nom'></label>" +
         "<div class='field-label'>Proximité (cercle de Dunbar)</div>" + this.circlePickerHtml("circle", preset.circle || (this.store.data.people.length < 5 ? 1 : 3)) +
         "<div class='field-label'>Groupes</div>" + this.groupChipsHtml([]) +
@@ -268,7 +331,8 @@ class Ui {
 
     const form_one = root.querySelector("#id-form-add-one");
     const read_groups = this.bindGroupChips(form_one);
-    form_one.name.focus();
+    let new_photo = "";
+    this.bindPhotoPicker(form_one, function (data_url) { new_photo = data_url; });
     form_one.addEventListener("submit", function (evt) {
       evt.preventDefault();
       const is_again = evt.submitter && evt.submitter.name === "again";
@@ -278,6 +342,7 @@ class Ui {
       const person = createPerson({
         name: name, circle: Number(form_one.elements.circle.value), groups: read_groups(), met: form_one.elements.met.value.trim()
       });
+      if (new_photo) self.store.photos.set(person.id, new_photo);
       self.store.update("add-person", function (data) {
         data.people.push(person);
         if (target) data.links.push(createLink(target.id, person.id, form_one.elements.feeling.value));
@@ -287,6 +352,8 @@ class Ui {
       if (is_again) {
         form_one.elements.name.value = "";
         form_one.elements.met.value = "";
+        new_photo = "";
+        form_one.querySelector(".photo-picker .avatar").innerHTML = "<span>?</span>";
         root.querySelector("#id-datalist-people").innerHTML = self.personOptionsHtml();
         form_one.elements.name.focus();
       } else {
@@ -387,7 +454,9 @@ class Ui {
     this.panel_mode = "view";
     const is_me = id === ME_ID;
     const count = this.store.getLinksOf(id).length;
-    let html = "<div class='panel-head'><h2>" + escapeHtml(person.name) + "</h2>" +
+    const status = is_me ? "none" : this.store.getStatus(person);
+    let html = "<div class='panel-head'><div class='head-id' style='--ring:" + CONTACT_STATUS[status].color + "'>" +
+      this.avatarHtml(id, person.name, "big") + "<h2>" + escapeHtml(person.name) + "</h2></div>" +
       "<button class='icon' data-close-panel title='Fermer' aria-label='Fermer'>✕</button></div>";
 
     if (is_me) {
@@ -406,8 +475,11 @@ class Ui {
         "<div class='tags'><span class='circle-tag' style='--c:" + circle.color + "'>" + circle.id + " · " + escapeHtml(circle.name) + "</span>" +
           person.groups.map(function (g) { return "<span class='group-tag' style='--c:" + store.getGroupColor(g) + "'>" + escapeHtml(g) + "</span>"; }).join("") +
         "</div>" +
-        "<div class='contact-box" + (isOverdue(person) ? " is-overdue" : "") + "'><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) +
-          (isOverdue(person) ? "<br><small>À recontacter (cercle " + escapeHtml(circle.name) + " : tous les " + circle.contact_days + " j)</small>" : "") + "</div>" +
+        "<div class='contact-box status-" + status + "'>" +
+          "<div class='contact-line'><i class='status-dot'></i><div><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) +
+          "<br><small>" + this.statusText(person) + "</small></div></div>" +
+          "<div class='contact-edit'><input type='date' data-last-contact max='" + todayIso() + "' value='" + escapeHtml(person.last_contact) + "' aria-label='Date du dernier contact'>" +
+          "<button class='small primary' data-contact-today>Aujourd'hui</button></div></div>" +
         (facts.length ? "<dl class='facts'>" + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" : "") +
         (person.notes ? "<div class='field-label'>Notes</div><p class='notes'>" + escapeHtml(person.notes) + "</p>" : "");
     }
@@ -418,6 +490,16 @@ class Ui {
     const panel = this.openPanel(html);
     this.bindRelations(panel);
     panel.querySelector("[data-edit]").onclick = function () { self.editPerson(id); };
+    // seule chose modifiable depuis la fiche : la date du dernier contact
+    const set_contact = function (iso) {
+      self.store.update("contacted", function () { self.store.getPerson(id).last_contact = iso; });
+      self.showPerson(id);
+    };
+    const date_input = panel.querySelector("[data-last-contact]");
+    if (date_input) {
+      date_input.addEventListener("change", function () { set_contact(date_input.value); });
+      panel.querySelector("[data-contact-today]").onclick = function () { set_contact(todayIso()); self.toast("Contact noté"); };
+    }
     this.graph.centerOn(id);
   }
 
@@ -449,15 +531,13 @@ class Ui {
     let html = "<div class='panel-head'><input class='name-input' name='name' value='" + escapeHtml(person.name) + "' aria-label='Nom'>" +
       "<button class='icon' data-close-panel title='Fermer' aria-label='Fermer'>✕</button></div>";
 
+    html += this.photoPickerHtml(id, person.name);
     if (!is_me) {
       const circle = getCircle(person.circle);
       html +=
         "<div class='field-label'>Cercle · <span class='muted'>" + escapeHtml(circle.hint) + "</span></div>" + this.circlePickerHtml("circle", person.circle) +
         "<div class='field-label'>Groupes</div>" + this.groupChipsHtml(person.groups) +
-        "<div class='contact-box'><span><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) + "</span>" +
-          "<button class='small' data-contacted>Contacté aujourd'hui</button></div>" +
-        "<div class='row'><label>Dernier contact<input type='date' name='last_contact' value='" + escapeHtml(person.last_contact) + "'></label>" +
-        "<label>Anniversaire<input name='birthday' placeholder='JJ/MM' value='" + escapeHtml(person.birthday ? this.formatBirthday(person.birthday) : "") + "'></label></div>" +
+        "<label>Anniversaire<input name='birthday' placeholder='JJ/MM' value='" + escapeHtml(person.birthday ? this.formatBirthday(person.birthday) : "") + "'></label>" +
         "<div class='row'><label>Téléphone<input type='tel' name='phone' value='" + escapeHtml(person.phone) + "'></label>" +
         "<label>E-mail<input type='email' name='email' value='" + escapeHtml(person.email) + "'></label></div>" +
         "<label>Comment vous vous êtes connus<input name='met' value='" + escapeHtml(person.met) + "'></label>" +
@@ -471,6 +551,10 @@ class Ui {
 
     const panel = this.openPanel(html);
 
+    this.bindPhotoPicker(panel, function (data_url) {
+      store.setPhoto(id, data_url);
+      self.editPerson(id);
+    });
     panel.querySelectorAll("input[name], textarea[name]").forEach(function (input) {
       if (input.name === "circle") return;
       input.addEventListener("change", function () {
@@ -490,11 +574,6 @@ class Ui {
       this.bindGroupChips(panel, function (groups) {
         store.update("edit-groups", function () { store.getPerson(id).groups = groups; });
       });
-      panel.querySelector("[data-contacted]").onclick = function () {
-        store.update("contacted", function () { store.getPerson(id).last_contact = todayIso(); });
-        self.toast("Contact noté");
-        self.editPerson(id);
-      };
       panel.querySelector("[data-delete]").onclick = function () { self.deletePerson(id); };
     }
     this.bindRelations(panel);
@@ -689,7 +768,11 @@ class Ui {
         "<div class='track'><div style='width:" + pct + "%;background:" + c.color + "'></div></div>" +
         "<b>" + count + "</b><small>/ " + c.limit + (count > c.limit ? " ⚠" : "") + "</small></div>";
     }).join("");
-    const overdue = people.filter(isOverdue).sort(function (a, b) { return a.circle - b.circle; });
+    const settings = store.getSettings();
+    const rank = { red: 0, yellow: 1 };
+    const overdue = people.filter(function (p) { return isOverdue(p, settings); }).sort(function (a, b) {
+      return rank[store.getStatus(a)] - rank[store.getStatus(b)] || a.circle - b.circle;
+    });
     const birthdays = people.map(function (p) { return { p: p, d: daysToBirthday(p.birthday) }; })
       .filter(function (x) { return x.d !== null && x.d <= 45; }).sort(function (a, b) { return a.d - b.d; });
     const connectors = people.filter(function (p) { return degree[p.id]; })
@@ -705,7 +788,10 @@ class Ui {
       "<p class='muted'>" + people.length + " personnes · " + store.data.links.length + " liens</p>" +
       "<h3>Cercles de Dunbar</h3>" + bars +
       "<h3>À recontacter (" + overdue.length + ")</h3><ul class='relations'>" +
-        (overdue.map(function (p) { return item(p, formatAgo(p.last_contact)); }).join("") || "<li class='muted'>Tout le monde est à jour 🎉</li>") + "</ul>" +
+        (overdue.map(function (p) {
+          return "<li><button class='rel' data-goto='" + p.id + "'><i style='background:" + CONTACT_STATUS[store.getStatus(p)].color + "'></i>" +
+            escapeHtml(p.name) + "<small>" + escapeHtml(formatAgo(p.last_contact)) + "</small></button></li>";
+        }).join("") || "<li class='muted'>Tout le monde est à jour 🎉</li>") + "</ul>" +
       "<h3>Anniversaires à venir</h3><ul class='relations'>" +
         (birthdays.map(function (x) { return item(x.p, x.d === 0 ? "aujourd'hui 🎂" : "dans " + x.d + " j"); }).join("") || "<li class='muted'>Aucun dans les 45 jours (ou pas encore renseignés).</li>") + "</ul>" +
       "<h3>Super-connecteurs</h3><p class='muted'>Les personnes qui relient le plus de monde dans ton réseau.</p><ul class='relations'>" +
@@ -779,6 +865,57 @@ class Ui {
   }
 
   /*
+   * openSettings — Paramètres : délais de contact par cercle (vert / rouge), personnes sans date, anneau.
+   * Entrée : aucune. Sortie : aucune.
+   */
+  openSettings() {
+    const self = this;
+    const store = this.store;
+    const settings = store.getSettings();
+    const root = this.openDialog(
+      "<h2>Paramètres</h2>" +
+      "<h3>Délais avant de recontacter</h3>" +
+      "<p class='muted'>Pour chaque cercle : l'anneau reste <b style='color:" + CONTACT_STATUS.green.color + "'>vert</b> jusqu'au premier délai, " +
+      "devient <b style='color:" + CONTACT_STATUS.yellow.color + "'>jaune</b> ensuite, puis <b style='color:" + CONTACT_STATUS.red.color + "'>rouge</b> " +
+      "à partir du second. Mets 0 et 0 pour ne pas suivre un cercle.</p>" +
+      "<form id='id-form-settings'><div class='settings-grid'><span></span><span class='muted'>Vert jusqu'à (j)</span><span class='muted'>Rouge à partir de (j)</span>" +
+      CIRCLES.map(function (c) {
+        const rule = settings.contact[c.id];
+        return "<span class='settings-circle' style='--c:" + c.color + "'><i></i>" + escapeHtml(c.name) + "</span>" +
+          "<input type='number' inputmode='numeric' min='0' max='9999' name='green_" + c.id + "' value='" + rule.green + "' aria-label='" + escapeHtml(c.name) + " : vert jusqu&#39;à'>" +
+          "<input type='number' inputmode='numeric' min='0' max='9999' name='red_" + c.id + "' value='" + rule.red + "' aria-label='" + escapeHtml(c.name) + " : rouge à partir de'>";
+      }).join("") + "</div>" +
+      "<h3>Personnes suivies sans date de contact</h3>" +
+      "<select name='no_date'>" + [["none", "Gris (pas encore de suivi)"], ["yellow", "Jaune"], ["red", "Rouge"]].map(function (o) {
+        return "<option value='" + o[0] + "'" + (settings.no_date === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("") + "</select>" +
+      "<label class='check'><input type='checkbox' name='show_ring'" + (settings.show_ring ? " checked" : "") + "> Afficher l'anneau de couleur autour des personnes</label>" +
+      "<div class='actions'><button type='button' class='danger' data-defaults>Valeurs par défaut</button>" +
+      "<button type='button' data-close>Annuler</button><button type='submit' class='primary'>Enregistrer</button></div></form>"
+    );
+    const form = root.querySelector("form");
+    root.querySelector("[data-defaults]").onclick = function () {
+      CIRCLES.forEach(function (c) {
+        form.elements["green_" + c.id].value = DEFAULT_SETTINGS.contact[c.id].green;
+        form.elements["red_" + c.id].value = DEFAULT_SETTINGS.contact[c.id].red;
+      });
+      form.elements.no_date.value = DEFAULT_SETTINGS.no_date;
+      form.elements.show_ring.checked = DEFAULT_SETTINGS.show_ring;
+    };
+    form.addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      const raw = { contact: {}, no_date: form.elements.no_date.value, show_ring: form.elements.show_ring.checked };
+      CIRCLES.forEach(function (c) {
+        raw.contact[c.id] = { green: form.elements["green_" + c.id].value, red: form.elements["red_" + c.id].value };
+      });
+      store.update("settings", function (data) { data.settings = normalizeSettings(raw); });
+      self.closeDialog();
+      self.refreshPanel();
+      self.toast("Paramètres enregistrés");
+    });
+  }
+
+  /*
    * openHelp — Explique le modèle utilisé.
    * Entrée : aucune. Sortie : aucune.
    */
@@ -789,12 +926,16 @@ class Ui {
       "plus on s'éloigne du centre, plus le lien est faible et moins on se voit.</p>" +
       "<ul class='help-list'>" + CIRCLES.map(function (c) {
         return "<li><i style='background:" + c.color + "'></i><b>" + c.id + ". " + escapeHtml(c.name) + "</b> (~" + c.limit + ") — " + escapeHtml(c.hint) +
-          (c.contact_days ? " <small>Contact conseillé : tous les " + c.contact_days + " j.</small>" : "") + "</li>";
+          "</li>";
       }).join("") + "</ul>" +
       "<p>Par-dessus, Social dessine les <b>liaisons</b> entre les personnes, colorées selon le ressenti :</p>" +
       "<ul class='help-list'>" + FEELINGS.map(function (f) {
         return "<li><i style='background:" + f.color + "'></i>" + escapeHtml(f.name) + "</li>";
       }).join("") + "</ul>" +
+      "<h3>Anneau de contact</h3><p>L'anneau autour de chaque personne indique quand tu l'as contactée pour la dernière fois : " +
+      "<b style='color:" + CONTACT_STATUS.green.color + "'>vert</b> à jour, <b style='color:" + CONTACT_STATUS.yellow.color + "'>jaune</b> bientôt, " +
+      "<b style='color:" + CONTACT_STATUS.red.color + "'>rouge</b> à recontacter. Les délais de chaque cercle se règlent dans <b>Menu → Paramètres</b>. " +
+      "Note la date d'un contact directement depuis la fiche de la personne.</p>" +
       "<h3>Utilisation</h3><ul class='help-list'>" +
       "<li><b>Toucher</b> une personne : voir sa fiche. Le bouton <b>Modifier</b> en bas permet de la changer.</li>" +
       "<li><b>Rester appuyé</b> sur une personne : mode liaison. Touche une ou plusieurs autres personnes, règle chaque barre, puis <b>Valider</b>.</li>" +

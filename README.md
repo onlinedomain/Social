@@ -8,14 +8,18 @@
 
 - **Cercles de Dunbar** (Robin Dunbar, anthropologue) : nos relations s'organisent en couches d'environ
   **5 intimes, 15 proches, 50 amis, 150 connaissances, 500 réseau**. Chaque personne est placée dans un cercle.
-  Social te dit qui recontacter selon le rythme conseillé du cercle (7 j, 30 j, 90 j, 1 an).
+  Un anneau **vert / jaune / rouge** autour de chaque personne indique si tu l'as contactée récemment, selon des délais
+  par cercle entièrement réglables dans **Menu → Paramètres** (par défaut : 7/14 j, 30/60 j, 90/180 j, 365/730 j).
 - **Liaisons** entre personnes, avec un ressenti sur 5 crans, du vert au rouge :
   s'adorent · s'apprécient · se connaissent · tendu · se détestent (+ nature facultative : famille, couple, travail…).
 - **Groupes** (Famille, Travail, Sport…) : couleur du contour, secteur angulaire dans la vue Cercles.
 
 ## Utilisation
 
-- **Toucher** une personne : sa fiche s'affiche en lecture seule ; le bouton **Modifier** en bas permet de la changer.
+- **Photos de profil** : choisis une image depuis ton téléphone (à l'ajout ou via **Modifier**). Elle est recadrée,
+  compressée et stockée sur l'appareil (IndexedDB), et incluse dans la sauvegarde JSON.
+- **Toucher** une personne : sa fiche s'affiche en lecture seule. Seule la **date du dernier contact** s'y modifie
+  (sélecteur de date ou bouton « Aujourd'hui ») ; le bouton **Modifier** en bas permet de changer le reste.
 - **Rester appuyé** sur une personne : mode liaison. Touche une ou plusieurs autres personnes, règle la barre de chaque
   liaison, puis **Valider** (ou **Annuler**).
 - Toucher une liaison : modifier son ressenti, sa nature, ou la supprimer.

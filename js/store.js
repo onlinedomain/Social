@@ -9,9 +9,10 @@ const HISTORY_LIMIT = 50;
 class Store {
   /*
    * constructor — Charge les données depuis localStorage.
-   * Entrée : aucune. Sortie : instance de Store.
+   * Entrée : photos (PhotoStore, photos de profil). Sortie : instance de Store.
    */
-  constructor() {
+  constructor(photos) {
+    this.photos = photos;
     this.data = this.load();
     this.history = [];
     this.listeners = [];
@@ -99,6 +100,56 @@ class Store {
   }
 
   /* --- Raccourcis de lecture --- */
+
+  /*
+   * getSettings — Paramètres courants (délais de contact…).
+   * Entrée : aucune. Sortie : objet paramètres.
+   */
+  getSettings() {
+    if (!this.data.settings) this.data.settings = normalizeSettings();
+    return this.data.settings;
+  }
+
+  /*
+   * getStatus — Statut de contact d'une personne.
+   * Entrée : person. Sortie : "green" | "yellow" | "red" | "none".
+   */
+  getStatus(person) {
+    return getContactStatus(person, this.getSettings());
+  }
+
+  /*
+   * setPhoto — Change la photo d'une personne puis rafraîchit l'affichage.
+   * Entrée : id, data_url ("" pour retirer). Sortie : aucune.
+   */
+  setPhoto(id, data_url) {
+    this.photos.set(id, data_url);
+    this.emit("photo");
+  }
+
+  /*
+   * exportData — Données complètes pour la sauvegarde JSON (photos incluses).
+   * Entrée : aucune. Sortie : objet sérialisable.
+   */
+  exportData() {
+    const copy = JSON.parse(JSON.stringify(this.data));
+    const photos = this.photos;
+    copy.me.photo = photos.get(ME_ID) || undefined;
+    copy.people.forEach(function (p) { const photo = photos.get(p.id); if (photo) p.photo = photo; });
+    return copy;
+  }
+
+  /*
+   * importPhotos — Récupère les photos contenues dans un fichier importé.
+   * Entrée : raw (objet importé brut). Sortie : aucune.
+   */
+  importPhotos(raw) {
+    const photos = this.photos;
+    if (raw.me && typeof raw.me.photo === "string" && raw.me.photo.indexOf("data:image/") === 0) photos.set(ME_ID, raw.me.photo);
+    (raw.people || []).forEach(function (p) {
+      if (p && p.id && typeof p.photo === "string" && p.photo.indexOf("data:image/") === 0) photos.set(p.id, p.photo);
+    });
+  }
 
   /*
    * getPerson — Trouve une personne (ou « Moi »).

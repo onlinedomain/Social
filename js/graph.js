@@ -57,7 +57,13 @@ class GraphView {
         "background-color": "#ffffff", "border-color": "#6fa8f5", "border-width": 5, "color": "#121a2f",
         "text-valign": "center", "text-margin-y": 0, "text-outline-width": 0, "font-size": 14, "font-weight": 800
       } },
-      { selector: "node.overdue", style: { "border-style": "dashed", "border-width": 4, "border-color": "#f6c87a" } },
+      { selector: "node.has-photo", style: {
+        "background-image": "data(photo)", "background-fit": "cover", "background-clip": "node", "background-color": "data(color)"
+      } },
+      { selector: "node.has-ring", style: { "border-width": 5 } },
+      { selector: "node.me.has-photo", style: {
+        "text-valign": "bottom", "text-margin-y": 6, "color": "#e8edf7", "text-outline-color": "#121a2f", "text-outline-width": 3
+      } },
       { selector: "node.ring", style: {
         "background-opacity": 0.035, "background-color": "data(color)", "border-width": 2, "border-style": "dashed",
         "border-color": "data(color)", "border-opacity": 0.4, "label": "data(label)", "text-valign": "top",
@@ -232,12 +238,17 @@ class GraphView {
   nodeData(person) {
     const circle = getCircle(person.circle);
     const group = person.groups[0];
+    const settings = this.store.getSettings();
+    const status = this.store.getStatus(person);
+    const is_ring = settings.show_ring && status !== "none";
     return {
       id: person.id,
       label: person.name,
       color: circle.color,
-      border: group ? this.store.getGroupColor(group) : "#2f3d66",
-      size: NODE_SIZES[person.circle],
+      border: is_ring ? CONTACT_STATUS[status].color : (group ? this.store.getGroupColor(group) : "#2f3d66"),
+      size: NODE_SIZES[person.circle] + (this.store.photos.get(person.id) ? 8 : 0),
+      photo: this.store.photos.get(person.id) || "none",
+      ring: is_ring,
       circle: person.circle,
       group: group || NO_GROUP
     };
@@ -270,7 +281,10 @@ class GraphView {
       // « Moi »
       let me = cy.getElementById(ME_ID);
       if (me.empty()) me = cy.add({ group: "nodes", data: { id: ME_ID }, classes: "me", position: { x: 0, y: 0 } });
-      me.data({ label: data.me.name || "Moi", color: "#ffffff", border: "#6fa8f5", size: NODE_SIZES[0], circle: 0, group: "" });
+      const my_photo = self.store.photos.get(ME_ID);
+      me.data({ label: data.me.name || "Moi", color: "#ffffff", border: "#6fa8f5", size: NODE_SIZES[0], circle: 0, group: "",
+        photo: my_photo || "none" });
+      me.toggleClass("has-photo", !!my_photo);
 
       data.people.forEach(function (p) {
         wanted.add(p.id);
@@ -281,7 +295,8 @@ class GraphView {
         } else {
           node.data(self.nodeData(p));
         }
-        node.toggleClass("overdue", isOverdue(p));
+        node.toggleClass("has-photo", node.data("photo") !== "none");
+        node.toggleClass("has-ring", node.data("ring"));
       });
 
       data.links.forEach(function (l) {
