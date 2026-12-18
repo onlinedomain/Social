@@ -62,10 +62,11 @@ class Ui {
   toast(message, action) {
     const el = this.toast_el;
     el.innerHTML = "<span>" + escapeHtml(message) + "</span>" + (action ? "<button>" + escapeHtml(action.label) + "</button>" : "");
-    if (action) el.querySelector("button").onclick = function () { action.run(); el.classList.remove("is-visible"); };
+    if (action) el.querySelector("button").onclick = function (event) { event.stopPropagation(); action.run(); el.classList.remove("is-visible"); };
+    el.onclick = function () { el.classList.remove("is-visible"); };
     el.classList.add("is-visible");
     clearTimeout(this.toast_timer);
-    this.toast_timer = setTimeout(function () { el.classList.remove("is-visible"); }, action ? 4500 : 2200);
+    this.toast_timer = setTimeout(function () { el.classList.remove("is-visible"); }, action ? 3000 : 1500);
   }
 
   /*

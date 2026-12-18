@@ -182,7 +182,7 @@ dialog h3 { margin: 20px 0 8px; font-size: 15px; }
 .help-list i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; }
 
 /* --- Notification --- */
-#id-div-toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translate(-50%, 200%); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; z-index: 50; display: flex; gap: 12px; align-items: center; transition: transform .25s; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); white-space: nowrap; }
+#id-div-toast { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 66px); max-width: calc(100vw - 24px); transform: translate(-50%, calc(-100% - 100px)); cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; z-index: 60; display: flex; gap: 12px; align-items: center; transition: transform .2s; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); white-space: nowrap; }
 #id-div-toast.is-visible { transform: translate(-50%, 0); }
 #id-div-toast button { padding: 3px 10px; }
 
@@ -212,7 +212,6 @@ dialog h3 { margin: 20px 0 8px; font-size: 15px; }
   #id-div-banner, #id-div-linkbar { top: 66px; }
   #id-div-linkbar { flex-direction: column; align-items: stretch; gap: 8px; }
   .linkbar-actions button { flex: 1; }
-  #id-div-toast { bottom: calc(var(--bar-h) + env(safe-area-inset-bottom) + var(--fab) + 24px); max-width: calc(100vw - 24px); }
   .bar { grid-template-columns: 110px 1fr 30px 50px; }
 }
 
