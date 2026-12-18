@@ -183,6 +183,7 @@ dialog h3 { margin: 20px 0 8px; font-size: 15px; }
 
 /* --- Notification --- */
 #id-div-toast { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 66px); max-width: calc(100vw - 24px); transform: translate(-50%, calc(-100% - 100px)); cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; z-index: 60; display: flex; gap: 12px; align-items: center; transition: transform .2s; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); white-space: nowrap; }
+#id-div-toast[popover] { right: auto; bottom: auto; margin: 0; color: inherit; overflow: visible; }
 #id-div-toast.is-visible { transform: translate(-50%, 0); }
 #id-div-toast button { padding: 3px 10px; }
 
@@ -234,3 +235,25 @@ dialog.cropper { width: auto; text-align: center; }
 .group-row input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .group-row input[type="color"]::-moz-color-swatch { border: 0; border-radius: 50%; }
 .menu-version { margin: 4px 14px 6px; font-size: 12px; color: var(--muted); }
+
+/* --- Verrouillage --- */
+html.lock-pending body > *:not(.lock-screen) { visibility: hidden; }
+dialog.lock-screen { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 0;
+  background: var(--bg); display: flex; align-items: center; justify-content: center; transition: opacity .18s; }
+dialog.lock-screen::backdrop { background: var(--bg); }
+dialog.lock-screen.is-leaving { opacity: 0; }
+.lock-inner { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px; text-align: center; }
+.lock-inner h2 { margin: 10px 0 0; }
+.lock-message { color: var(--muted); margin: 0 0 8px; min-height: 1.4em; }
+.lock-dots { display: flex; gap: 14px; justify-content: center; margin: 14px 0 22px; min-height: 14px; }
+.lock-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
+.lock-dots i.is-on { background: var(--accent); border-color: var(--accent); }
+.lock-dots.is-shaking { animation: lock-shake .35s; }
+@keyframes lock-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.lock-keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px; justify-content: center; }
+.lock-keypad button { width: 72px; height: 72px; border-radius: 50%; font-size: 26px; display: flex; align-items: center; justify-content: center; padding: 0; }
+.lock-keypad button[hidden] { display: flex; visibility: hidden; }
+.lock-keypad .lock-bio { color: var(--accent); }
+.lock-forgot { margin-top: 18px; }
+.lock-setup { display: flex; flex-direction: column; align-items: center; }
+.lock-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }

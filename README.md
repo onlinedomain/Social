@@ -12,7 +12,7 @@
   par cercle entièrement réglables dans **Menu → Paramètres** (par défaut : 7/14 j, 30/60 j, 90/180 j, 365/730 j).
 - **Liaisons** entre personnes, avec un ressenti sur 5 crans, du vert au rouge :
   s'adorent · s'apprécient · se connaissent · tendu · se détestent (+ nature facultative : famille, couple, travail…).
-- **Groupes** (Famille, Travail, Sport…) : secteur angulaire dans la vue Cercles, bulles dans la vue Groupes.
+- **Groupes** (Famille, Travail, Sport…) : regroupés sur chaque anneau dans la vue Cercles, bulles dans la vue Groupes.
   Ajout, renommage, suppression et couleur de chaque groupe dans **Menu → Paramètres**.
 
 ## Utilisation
@@ -29,6 +29,8 @@
 - Filtre (en haut à droite) : par statut de contact (bouton « Seulement à recontacter ») et par groupe.
 - Menu : statistiques (cercles, à recontacter, anniversaires, super-connecteurs, tensions), afficher / masquer les
   liaisons, recentrer, export PNG, sauvegarde / import JSON, aide.
+- **Verrouillage** (menu ☰ → Verrouillage) : code de 4 à 6 chiffres à l'ouverture, avec l'empreinte digitale
+  ou Face ID si l'appareil le permet, et reverrouillage après un délai en arrière-plan.
 - **Confidentialité** : les données restent dans le navigateur (localStorage), rien n'est envoyé à un serveur.
   Utilise « Sauvegarder (JSON) » pour garder une copie ou passer d'un appareil à l'autre.
 

@@ -4,7 +4,7 @@
  * copie locale seulement hors-ligne. Ainsi chaque mise en ligne est visible dès l'ouverture suivante.
  * Changer APP_VERSION à chaque publication force aussi la mise à jour du service worker.
  */
-const APP_VERSION = "2026.12.18-10";
+const APP_VERSION = "2026.12.18-11";
 const CACHE_NAME = "social-" + APP_VERSION;
 const APP_FILES = [
   "./",
@@ -13,6 +13,7 @@ const APP_FILES = [
   "css/social.css",
   "js/model.js",
   "js/photos.js",
+  "js/lock.js",
   "js/store.js",
   "js/graph.js",
   "js/ui.js",

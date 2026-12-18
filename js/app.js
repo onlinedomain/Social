@@ -119,6 +119,7 @@
     else if (action === "png") downloadBlob(graph.exportPng(), "social-" + stamp + ".png");
     else if (action === "export") exportBackup(stamp); else if (action === "import") document.getElementById("id-input-import").click();
     else if (action === "settings") ui.openSettings();
+    else if (action === "lock") app_lock.openSettings(ui);
     else if (action === "demo") {
       store.replace(createDemoData(), "demo");
       graph.layout(false);

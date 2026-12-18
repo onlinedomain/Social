@@ -64,6 +64,9 @@ class Ui {
     el.innerHTML = "<span>" + escapeHtml(message) + "</span>" + (action ? "<button>" + escapeHtml(action.label) + "</button>" : "");
     if (action) el.querySelector("button").onclick = function (event) { event.stopPropagation(); action.run(); el.classList.remove("is-visible"); };
     el.onclick = function () { el.classList.remove("is-visible"); };
+    // popover : passe au-dessus des fenêtres ouvertes (couche supérieure)
+    if (el.showPopover) { try { if (el.matches(":popover-open")) el.hidePopover(); el.showPopover(); } catch (e) { /* ancien navigateur */ } }
+    void el.offsetWidth;
     el.classList.add("is-visible");
     clearTimeout(this.toast_timer);
     this.toast_timer = setTimeout(function () { el.classList.remove("is-visible"); }, action ? 3000 : 1500);
