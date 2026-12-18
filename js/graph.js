@@ -376,52 +376,41 @@ class GraphView {
   }
 
   /*
-   * layoutCircles — Cercles de Dunbar : 1 anneau par cercle, chaque groupe occupe un secteur angulaire
-   * identique sur tous les anneaux (la famille est toujours « du même côté »).
+   * layoutCircles — Cercles de Dunbar : 1 anneau par cercle ; chaque anneau répartit ses personnes
+   * régulièrement sur tout le tour, regroupées par groupe (toujours dans le même ordre).
    * Entrée : is_gentle (boolean). Sortie : aucune.
    */
   layoutCircles(is_gentle) {
     const cy = this.cy;
     const people = cy.nodes().not(".me, .ring, .group-box");
     const groups = this.orderedGroups(people);
-    const total = Math.max(1, people.length);
 
-    // Secteur angulaire de chaque groupe, proportionnel à sa taille (minimum garanti).
-    const min_share = 0.04;
-    const raw = groups.map(function (g) { return Math.max(min_share, g.count / total); });
-    const sum = raw.reduce(function (a, b) { return a + b; }, 0) || 1;
-    const sectors = {};
-    let start = -Math.PI / 2;
-    groups.forEach(function (g, i) {
-      const span = (raw[i] / sum) * Math.PI * 2;
-      sectors[g.name] = { start: start, span: span };
-      start += span;
-    });
+    // Ordre fixe des groupes : un même groupe reste à peu près dans la même direction d'un cercle à l'autre.
+    const group_rank = {};
+    groups.forEach(function (g, i) { group_rank[g.name] = i; });
 
-    // Rayon de chaque anneau : assez grand pour que le secteur le plus chargé ne se chevauche pas.
+    // Chaque cercle répartit SES personnes régulièrement sur tout le tour (triées par groupe puis par nom),
+    // pour qu'aucun cercle ne soit « poussé » par le nombre de personnes d'un autre cercle.
     const radii = {};
+    const members_by_circle = {};
     let previous = 0;
     CIRCLES.forEach(function (c) {
-      let needed = previous + RING_GAP;
-      groups.forEach(function (g) {
-        const count = people.filter(function (n) { return n.data("circle") === c.id && n.data("group") === g.name; }).length;
-        if (count) needed = Math.max(needed, (count * NODE_SPACING) / sectors[g.name].span);
+      const members = people.filter(function (n) { return n.data("circle") === c.id; }).sort(function (a, b) {
+        return (group_rank[a.data("group")] - group_rank[b.data("group")]) || a.data("label").localeCompare(b.data("label"), "fr");
       });
-      radii[c.id] = needed;
-      previous = needed;
+      members_by_circle[c.id] = members;
+      radii[c.id] = Math.max(previous + RING_GAP, (members.length * NODE_SPACING) / (Math.PI * 2));
+      previous = radii[c.id];
     });
 
     const positions = {};
     positions[ME_ID] = { x: 0, y: 0 };
     CIRCLES.forEach(function (c) {
-      groups.forEach(function (g) {
-        const members = people.filter(function (n) { return n.data("circle") === c.id && n.data("group") === g.name; })
-          .sort(function (a, b) { return a.data("label").localeCompare(b.data("label"), "fr"); });
-        const sector = sectors[g.name];
-        members.forEach(function (n, i) {
-          const angle = sector.start + sector.span * ((i + 0.5) / members.length);
-          positions[n.id()] = { x: Math.cos(angle) * radii[c.id], y: Math.sin(angle) * radii[c.id] };
-        });
+      const members = members_by_circle[c.id];
+      const step = (Math.PI * 2) / Math.max(1, members.length);
+      members.forEach(function (n, i) {
+        const angle = -Math.PI / 2 + step * (i + 0.5);
+        positions[n.id()] = { x: Math.cos(angle) * radii[c.id], y: Math.sin(angle) * radii[c.id] };
       });
     });
 
