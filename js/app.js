@@ -12,7 +12,7 @@
     onSelectLink: function (id) { ui.openLinkEditor(id); },
     onBackgroundTap: function () { ui.hidePanel(); },
     onDoubleTapNode: function (id) { ui.openAddPerson({ linked_to: id }); },
-    onLinkPair: function (a, b) { ui.openLinkPair(a, b); }
+    onLinkModeChange: function () { if (ui) ui.renderLinkMode(); }
   });
   ui = new Ui(store, graph);
 
@@ -24,8 +24,8 @@
     const legend = document.getElementById("id-div-legend");
     legend.innerHTML = "<details><summary>Légende</summary>" +
       CIRCLES.map(function (c) { return "<div><i style='background:" + c.color + "'></i>" + escapeHtml(c.name) + "</div>"; }).join("") +
-      "<hr>" + LINK_TYPES.map(function (t) {
-        return "<div><s style='border-top:3px " + t.style + " " + t.color + "'></s>" + escapeHtml(t.name) + "</div>";
+      "<hr>" + FEELINGS.map(function (f) {
+        return "<div><s style='border-top:3px " + (f.value === 3 ? "dashed" : "solid") + " " + f.color + "'></s>" + escapeHtml(f.name) + "</div>";
       }).join("") + "<hr><div><i class='ring-overdue'></i>À recontacter</div></details>";
   }
 
@@ -53,13 +53,13 @@
   }
 
   /*
-   * setLinkMode — Active / désactive le mode Relier (bouton + graphe + bandeau).
-   * Entrée : is_on (boolean). Sortie : aucune.
+   * applyLinksVisibility — Applique l'option « afficher les liaisons » (mémorisée).
+   * Entrée : is_visible (boolean). Sortie : aucune.
    */
-  function setLinkMode(is_on) {
-    graph.setLinkMode(is_on);
-    document.getElementById("id-button-link-mode").classList.toggle("is-active", is_on);
-    ui.updateBanner();
+  function applyLinksVisibility(is_visible) {
+    graph.setLinksVisible(is_visible);
+    localStorage.setItem("social.show_links", is_visible ? "1" : "0");
+    document.getElementById("id-button-toggle-links").textContent = is_visible ? "Masquer les liaisons" : "Afficher les liaisons";
   }
 
   /*
@@ -70,7 +70,10 @@
     document.getElementById("id-menu-more").hidden = true;
     const stamp = todayIso();
     if (action === "stats") ui.openStats();
-    else if (action === "filters") ui.openFilters();
+    else if (action === "links") {
+      applyLinksVisibility(!graph.is_links_visible);
+      ui.toast(graph.is_links_visible ? "Liaisons affichées" : "Liaisons masquées");
+    }
     else if (action === "fit") graph.fit();
     else if (action === "png") downloadBlob(graph.exportPng(), "social-" + stamp + ".png");
     else if (action === "export") {
@@ -79,7 +82,6 @@
       ui.toast("Sauvegarde téléchargée");
     } else if (action === "import") document.getElementById("id-input-import").click();
     else if (action === "demo") {
-      if (store.data.people.length && !confirm("Remplacer ta carte actuelle par l'exemple ? (tu pourras annuler avec Ctrl+Z)")) return;
       store.replace(createDemoData(), "demo");
       graph.layout(false);
       ui.toast("Exemple chargé", { label: "Annuler", run: function () { store.undo(); } });
@@ -115,7 +117,14 @@
   document.getElementById("id-button-add-person").onclick = function () { ui.openAddPerson(); };
   document.getElementById("id-button-empty-add").onclick = function () { ui.openAddPerson({ circle: 1 }); };
   document.getElementById("id-button-empty-demo").onclick = function () { runMenuAction("demo"); };
-  document.getElementById("id-button-link-mode").onclick = function () { setLinkMode(!graph.is_link_mode); };
+  document.getElementById("id-button-filter").onclick = function () { ui.openFilters(); };
+  document.getElementById("id-button-link-cancel").onclick = function () { graph.stopLinkMode(); };
+  document.getElementById("id-button-link-validate").onclick = function () {
+    const result = graph.stopLinkMode();
+    ui.saveLinks(result.source, result.targets);
+    if (result.targets.length) ui.toast(result.targets.length > 1 ? result.targets.length + " liaisons enregistrées" : "Liaison enregistrée",
+      { label: "Annuler", run: function () { store.undo(); } });
+  };
   document.getElementById("id-button-menu").onclick = function (evt) {
     evt.stopPropagation();
     const menu = document.getElementById("id-menu-more");
@@ -137,7 +146,7 @@
       const matches = graph.setSearch(search.value);
       if (matches.length) {
         const id = matches[0].id();
-        graph.centerOn(id);
+        graph.focusNode(id);
         ui.showPerson(id);
       }
     } else if (evt.key === "Escape") {
@@ -170,11 +179,10 @@
     }
     if (is_typing || evt.ctrlKey || evt.metaKey || evt.altKey || document.getElementById("id-dialog-main").open) return;
     if (evt.key === "n" || evt.key === "N") { evt.preventDefault(); ui.openAddPerson(); }
-    else if (evt.key === "l" || evt.key === "L") setLinkMode(!graph.is_link_mode);
     else if (evt.key === "/") { evt.preventDefault(); search.focus(); }
     else if (evt.key === "f" || evt.key === "F") graph.fit();
     else if (evt.key === "Escape") {
-      if (graph.is_link_mode) setLinkMode(false);
+      if (graph.is_link_mode) { graph.stopLinkMode(); return; }
       ui.hidePanel();
       graph.clearFocus();
     }
@@ -194,7 +202,9 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
   /* --- Démarrage --- */
+  window.social_app = { store: store, graph: graph, ui: ui }; // accès pour le débogage (console)
   renderLegend();
+  applyLinksVisibility(localStorage.getItem("social.show_links") !== "0");
   const saved_view = localStorage.getItem("social.view");
   if (saved_view && saved_view !== "circles") {
     document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("is-active", b.dataset.view === saved_view); });

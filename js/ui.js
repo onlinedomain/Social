@@ -65,7 +65,7 @@ class Ui {
     if (action) el.querySelector("button").onclick = function () { action.run(); el.classList.remove("is-visible"); };
     el.classList.add("is-visible");
     clearTimeout(this.toast_timer);
-    this.toast_timer = setTimeout(function () { el.classList.remove("is-visible"); }, action ? 6000 : 2600);
+    this.toast_timer = setTimeout(function () { el.classList.remove("is-visible"); }, action ? 4500 : 2200);
   }
 
   /*
@@ -174,13 +174,52 @@ class Ui {
   }
 
   /*
-   * linkTypeOptionsHtml — Options du type de lien.
+   * feelingOptionsHtml — Options <select> des 5 crans de ressenti.
+   * Entrée : selected (1-5). Sortie : string HTML.
+   */
+  feelingOptionsHtml(selected) {
+    return FEELINGS.map(function (f) {
+      return "<option value='" + f.value + "'" + (f.value === Number(selected) ? " selected" : "") + ">" + escapeHtml(f.name) + "</option>";
+    }).join("");
+  }
+
+  /*
+   * natureOptionsHtml — Options <select> de la nature d'une liaison.
    * Entrée : selected (string). Sortie : string HTML.
    */
-  linkTypeOptionsHtml(selected) {
-    return LINK_TYPES.map(function (t) {
-      return "<option value='" + t.id + "'" + (t.id === selected ? " selected" : "") + ">" + escapeHtml(t.name) + "</option>";
+  natureOptionsHtml(selected) {
+    return LINK_NATURES.map(function (n) {
+      return "<option value='" + n.id + "'" + (n.id === (selected || "") ? " selected" : "") + ">" + escapeHtml(n.name) + "</option>";
     }).join("");
+  }
+
+  /*
+   * feelingSliderHtml — Barre à tirer à 5 crans (vert → rouge).
+   * Entrée : name (string, attribut name), value (1-5), key (string, identifiant data-key). Sortie : string HTML.
+   */
+  feelingSliderHtml(name, value, key) {
+    const feeling = getFeeling(value);
+    return "<div class='feeling' style='--c:" + feeling.color + "'>" +
+      "<input type='range' min='1' max='5' step='1' name='" + name + "' value='" + feeling.value + "'" + (key ? " data-key='" + escapeHtml(key) + "'" : "") +
+      " aria-label='Ressenti'>" +
+      "<div class='feeling-scale'><span>S'apprécient</span><span>Se connaissent</span><span>Se détestent</span></div>" +
+      "<output>" + escapeHtml(feeling.name) + "</output></div>";
+  }
+
+  /*
+   * bindFeelingSliders — Met à jour couleur et texte des barres quand on les tire.
+   * Entrée : root (HTMLElement), on_change(key, value) optionnel. Sortie : aucune.
+   */
+  bindFeelingSliders(root, on_change) {
+    root.querySelectorAll(".feeling input[type='range']").forEach(function (range) {
+      range.addEventListener("input", function () {
+        const feeling = getFeeling(range.value);
+        const box = range.closest(".feeling");
+        box.style.setProperty("--c", feeling.color);
+        box.querySelector("output").textContent = feeling.name;
+        if (on_change) on_change(range.dataset.key, feeling.value);
+      });
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -204,7 +243,7 @@ class Ui {
         "<div class='field-label'>Groupes</div>" + this.groupChipsHtml([]) +
         "<div class='row'><label>Connaît / lié à<input name='linked' list='id-datalist-people' placeholder='(optionnel) Moi, Léa…' value='" +
           escapeHtml(linked ? linked.name : "") + "'></label>" +
-        "<label>Type de lien<select name='type'>" + this.linkTypeOptionsHtml("friend") + "</select></label></div>" +
+        "<label>Ressenti<select name='feeling'>" + this.feelingOptionsHtml(2) + "</select></label></div>" +
         "<label>Comment vous vous êtes connus<input name='met' placeholder='Lycée, soirée chez Léa, LinkedIn…'></label>" +
         "<datalist id='id-datalist-people'>" + this.personOptionsHtml() + "</datalist>" +
         "<div class='actions'><button type='button' data-close>Fermer</button>" +
@@ -241,7 +280,7 @@ class Ui {
       });
       self.store.update("add-person", function (data) {
         data.people.push(person);
-        if (target) data.links.push(createLink(target.id, person.id, form_one.elements.type.value, 2));
+        if (target) data.links.push(createLink(target.id, person.id, form_one.elements.feeling.value));
       });
       if (form_one.elements.linked.value.trim() && !target) self.toast("« " + form_one.elements.linked.value + " » introuvable : lien non créé.");
       else self.toast(name + " ajouté·e");
@@ -252,8 +291,8 @@ class Ui {
         form_one.elements.name.focus();
       } else {
         self.closeDialog();
-        self.graph.focusNode(person.id);
-        self.showPerson(person.id);
+        // on attend la fin de l'animation de placement avant de centrer sur la nouvelle personne
+        setTimeout(function () { self.graph.focusNode(person.id); self.showPerson(person.id); }, 600);
       }
     });
 
@@ -273,8 +312,8 @@ class Ui {
       self.store.update("add-many", function (data) {
         people.forEach(function (p, i) {
           data.people.push(p);
-          if (is_link_me) data.links.push(createLink(ME_ID, p.id, "know", 1));
-          if (is_link_all) for (let j = 0; j < i; j++) data.links.push(createLink(people[j].id, p.id, "know", 1));
+          if (is_link_me) data.links.push(createLink(ME_ID, p.id, 3));
+          if (is_link_all) for (let j = 0; j < i; j++) data.links.push(createLink(people[j].id, p.id, 3));
         });
       });
       self.closeDialog();
@@ -289,83 +328,162 @@ class Ui {
   /* ------------------------------------------------------------------ */
 
   /*
-   * showPerson — Ouvre le panneau d'édition d'une personne (ou de « Moi »).
+   * relationsHtml — Liste des relations d'une personne.
+   * Entrée : id (string), is_editable (boolean : affiche le bouton de modification). Sortie : string HTML.
+   */
+  relationsHtml(id, is_editable) {
+    const store = this.store;
+    const links = store.getLinksOf(id).slice().sort(function (a, b) { return a.feeling - b.feeling; });
+    if (!links.length) return "<li class='muted'>Aucune liaison. Reste appuyé sur une personne pour la relier.</li>";
+    return links.map(function (l) {
+      const other = store.getPerson(l.source === id ? l.target : l.source);
+      if (!other) return "";
+      const feeling = getFeeling(l.feeling);
+      const nature = l.nature ? getNature(l.nature).name + " · " : "";
+      return "<li><button class='rel' data-goto='" + other.id + "'><i style='background:" + feeling.color + "'></i>" + escapeHtml(other.name) +
+        "<small>" + escapeHtml(nature + feeling.name) + "</small></button>" +
+        (is_editable ? "<button class='icon' data-edit-link='" + l.id + "' title='Modifier la liaison' aria-label='Modifier la liaison'>✎</button>" : "") + "</li>";
+    }).join("");
+  }
+
+  /*
+   * bindRelations — Rend la liste des relations cliquable (aller à la personne / modifier la liaison).
+   * Entrée : root (HTMLElement). Sortie : aucune.
+   */
+  bindRelations(root) {
+    const self = this;
+    root.querySelectorAll("[data-goto]").forEach(function (b) {
+      b.onclick = function () { self.graph.focusNode(b.dataset.goto); self.showPerson(b.dataset.goto); };
+    });
+    root.querySelectorAll("[data-edit-link]").forEach(function (b) {
+      b.onclick = function () { self.openLinkEditor(b.dataset.editLink); };
+    });
+  }
+
+  /*
+   * openPanel — Affiche le panneau latéral avec un contenu.
+   * Entrée : html (string). Sortie : élément panneau.
+   */
+  openPanel(html) {
+    this.panel.innerHTML = html;
+    this.panel.hidden = false;
+    this.panel.scrollTop = 0;
+    document.body.classList.add("has-panel");
+    const self = this;
+    const close = this.panel.querySelector("[data-close-panel]");
+    if (close) close.onclick = function () { self.hidePanel(); self.graph.clearFocus(); };
+    return this.panel;
+  }
+
+  /*
+   * showPerson — Fiche d'une personne en LECTURE SEULE, avec un bouton « Modifier » en bas.
    * Entrée : id. Sortie : aucune.
    */
   showPerson(id) {
     const self = this;
-    const store = this.store;
-    const person = store.getPerson(id);
+    const person = this.store.getPerson(id);
     if (!person) return this.hidePanel();
     this.current_id = id;
+    this.panel_mode = "view";
     const is_me = id === ME_ID;
-    const links = store.getLinksOf(id);
-
-    const relations_html = links.length ? links.map(function (l) {
-      const other = store.getPerson(l.source === id ? l.target : l.source);
-      const type = getLinkType(l.type);
-      if (!other) return "";
-      return "<li><button class='rel' data-goto='" + other.id + "'><i style='background:" + type.color + "'></i>" + escapeHtml(other.name) +
-        "<small>" + escapeHtml(type.name) + " · " + "●".repeat(l.strength) + "</small></button>" +
-        "<button class='icon' data-edit-link='" + l.id + "' title='Modifier le lien'>✎</button></li>";
-    }).join("") : "<li class='muted'>Aucun lien pour l'instant.</li>";
-
-    let html = "<div class='panel-head'><input class='name-input' name='name' value='" + escapeHtml(person.name) + "' aria-label='Nom'>" +
-      "<button class='icon' data-close-panel title='Fermer'>✕</button></div>";
+    const count = this.store.getLinksOf(id).length;
+    let html = "<div class='panel-head'><h2>" + escapeHtml(person.name) + "</h2>" +
+      "<button class='icon' data-close-panel title='Fermer' aria-label='Fermer'>✕</button></div>";
 
     if (is_me) {
       html += "<p class='muted'>C'est toi, au centre de la carte.</p>";
     } else {
       const circle = getCircle(person.circle);
       const birthday_days = daysToBirthday(person.birthday);
+      const store = this.store;
+      const facts = [];
+      if (person.met) facts.push(["Rencontre", escapeHtml(person.met)]);
+      if (person.birthday) facts.push(["Anniversaire", escapeHtml(this.formatBirthday(person.birthday)) +
+        (birthday_days !== null && birthday_days <= 30 ? " <span class='pill'>dans " + birthday_days + " j</span>" : "")]);
+      if (person.phone) facts.push(["Téléphone", "<a href='tel:" + escapeHtml(person.phone) + "'>" + escapeHtml(person.phone) + "</a>"]);
+      if (person.email) facts.push(["E-mail", "<a href='mailto:" + escapeHtml(person.email) + "'>" + escapeHtml(person.email) + "</a>"]);
+      html +=
+        "<div class='tags'><span class='circle-tag' style='--c:" + circle.color + "'>" + circle.id + " · " + escapeHtml(circle.name) + "</span>" +
+          person.groups.map(function (g) { return "<span class='group-tag' style='--c:" + store.getGroupColor(g) + "'>" + escapeHtml(g) + "</span>"; }).join("") +
+        "</div>" +
+        "<div class='contact-box" + (isOverdue(person) ? " is-overdue" : "") + "'><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) +
+          (isOverdue(person) ? "<br><small>À recontacter (cercle " + escapeHtml(circle.name) + " : tous les " + circle.contact_days + " j)</small>" : "") + "</div>" +
+        (facts.length ? "<dl class='facts'>" + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" : "") +
+        (person.notes ? "<div class='field-label'>Notes</div><p class='notes'>" + escapeHtml(person.notes) + "</p>" : "");
+    }
+
+    html += "<div class='field-label'>Relations (" + count + ")</div><ul class='relations'>" + this.relationsHtml(id, false) + "</ul>" +
+      "<button class='primary wide' data-edit>Modifier</button>";
+
+    const panel = this.openPanel(html);
+    this.bindRelations(panel);
+    panel.querySelector("[data-edit]").onclick = function () { self.editPerson(id); };
+    this.graph.centerOn(id);
+  }
+
+  /*
+   * formatBirthday — Affiche un anniversaire en JJ/MM(/AAAA).
+   * Entrée : birthday (MM-JJ ou AAAA-MM-JJ). Sortie : string.
+   */
+  formatBirthday(birthday) {
+    const parts = birthday.split("-");
+    if (parts.length === 2) return parts[1] + "/" + parts[0];
+    if (parts.length === 3) return parts[2] + "/" + parts[1] + "/" + parts[0];
+    return birthday;
+  }
+
+  /*
+   * editPerson — Fiche d'une personne en MODIFICATION (sauvegarde automatique).
+   * Entrée : id. Sortie : aucune.
+   */
+  editPerson(id) {
+    const self = this;
+    const store = this.store;
+    const person = store.getPerson(id);
+    if (!person) return this.hidePanel();
+    this.current_id = id;
+    this.panel_mode = "edit";
+    const is_me = id === ME_ID;
+    const count = store.getLinksOf(id).length;
+
+    let html = "<div class='panel-head'><input class='name-input' name='name' value='" + escapeHtml(person.name) + "' aria-label='Nom'>" +
+      "<button class='icon' data-close-panel title='Fermer' aria-label='Fermer'>✕</button></div>";
+
+    if (!is_me) {
+      const circle = getCircle(person.circle);
       html +=
         "<div class='field-label'>Cercle · <span class='muted'>" + escapeHtml(circle.hint) + "</span></div>" + this.circlePickerHtml("circle", person.circle) +
         "<div class='field-label'>Groupes</div>" + this.groupChipsHtml(person.groups) +
-        "<div class='contact-box" + (isOverdue(person) ? " is-overdue" : "") + "'>" +
-          "<div><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) +
-          (isOverdue(person) ? "<br><small>À recontacter (cercle " + escapeHtml(circle.name) + " : tous les " + circle.contact_days + " j)</small>" : "") + "</div>" +
-          "<button class='primary small' data-contacted>Contacté aujourd'hui</button></div>" +
+        "<div class='contact-box'><span><b>Dernier contact :</b> " + escapeHtml(formatAgo(person.last_contact)) + "</span>" +
+          "<button class='small' data-contacted>Contacté aujourd'hui</button></div>" +
         "<div class='row'><label>Dernier contact<input type='date' name='last_contact' value='" + escapeHtml(person.last_contact) + "'></label>" +
-        "<label>Anniversaire" + (birthday_days !== null && birthday_days <= 30 ? " 🎂 J-" + birthday_days : "") +
-        "<input name='birthday' placeholder='JJ/MM ou AAAA-MM-JJ' value='" + escapeHtml(person.birthday) + "'></label></div>" +
+        "<label>Anniversaire<input name='birthday' placeholder='JJ/MM' value='" + escapeHtml(person.birthday ? this.formatBirthday(person.birthday) : "") + "'></label></div>" +
         "<div class='row'><label>Téléphone<input type='tel' name='phone' value='" + escapeHtml(person.phone) + "'></label>" +
         "<label>E-mail<input type='email' name='email' value='" + escapeHtml(person.email) + "'></label></div>" +
-        "<div class='quick-links'>" +
-          (person.phone ? "<a href='tel:" + escapeHtml(person.phone) + "'>📞 Appeler</a><a href='sms:" + escapeHtml(person.phone) + "'>💬 SMS</a>" : "") +
-          (person.email ? "<a href='mailto:" + escapeHtml(person.email) + "'>✉️ Mail</a>" : "") + "</div>" +
         "<label>Comment vous vous êtes connus<input name='met' value='" + escapeHtml(person.met) + "'></label>" +
         "<label>Notes<textarea name='notes' rows='4' placeholder='Centres d&#39;intérêt, enfants, projets, cadeaux…'>" + escapeHtml(person.notes) + "</textarea></label>";
     }
 
-    html += "<div class='field-label'>Relations (" + links.length + ")</div><ul class='relations'>" + relations_html + "</ul>" +
-      "<div class='connect-box'><input name='connect' list='id-datalist-panel' placeholder='Relier à… (nom)'>" +
-      "<select name='connect_type'>" + this.linkTypeOptionsHtml(is_me ? "friend" : "know") + "</select>" +
-      "<button data-connect>Relier</button><datalist id='id-datalist-panel'>" + this.personOptionsHtml(id) + "</datalist></div>" +
-      "<div class='panel-actions'><button data-add-linked>+ Personne liée</button>" +
-      (is_me ? "" : "<button class='danger' data-delete>Supprimer</button>") + "</div>";
+    html += "<div class='field-label'>Relations (" + count + ")</div><ul class='relations'>" + this.relationsHtml(id, true) + "</ul>" +
+      "<div class='panel-actions'><button data-add-linked>Ajouter une personne liée</button>" +
+      (is_me ? "" : "<button class='danger' data-delete>Supprimer</button>") + "</div>" +
+      "<button class='primary wide' data-done>Terminé</button>";
 
-    this.panel.innerHTML = html;
-    this.panel.hidden = false;
-    const panel = this.panel;
+    const panel = this.openPanel(html);
 
-    // Sauvegarde automatique des champs texte.
     panel.querySelectorAll("input[name], textarea[name]").forEach(function (input) {
-      if (["connect", "circle"].indexOf(input.name) !== -1) return;
+      if (input.name === "circle") return;
       input.addEventListener("change", function () {
         let value = input.value.trim();
         if (input.name === "birthday") value = self.normalizeBirthday(value);
         if (input.name === "name" && !value) { input.value = person.name; return; }
-        store.update("edit", function () {
-          const target = store.getPerson(id);
-          target[input.name] = value;
-        });
-        if (input.name === "birthday" || input.name === "last_contact" || input.name === "phone" || input.name === "email") self.showPerson(id);
+        store.update("edit", function () { store.getPerson(id)[input.name] = value; });
       });
     });
     panel.querySelectorAll("input[name='circle']").forEach(function (radio) {
       radio.addEventListener("change", function () {
         store.update("edit-circle", function () { store.getPerson(id).circle = Number(radio.value); });
-        self.showPerson(id);
+        self.editPerson(id);
       });
     });
     if (!is_me) {
@@ -374,29 +492,17 @@ class Ui {
       });
       panel.querySelector("[data-contacted]").onclick = function () {
         store.update("contacted", function () { store.getPerson(id).last_contact = todayIso(); });
-        self.toast("Contact noté ✔");
-        self.showPerson(id);
+        self.toast("Contact noté");
+        self.editPerson(id);
       };
       panel.querySelector("[data-delete]").onclick = function () { self.deletePerson(id); };
     }
-    panel.querySelector("[data-close-panel]").onclick = function () { self.hidePanel(); self.graph.clearFocus(); };
-    panel.querySelectorAll("[data-goto]").forEach(function (b) {
-      b.onclick = function () { self.graph.focusNode(b.dataset.goto); self.graph.centerOn(b.dataset.goto); self.showPerson(b.dataset.goto); };
-    });
-    panel.querySelectorAll("[data-edit-link]").forEach(function (b) {
-      b.onclick = function () { self.openLinkEditor(b.dataset.editLink); };
-    });
+    this.bindRelations(panel);
     panel.querySelector("[data-add-linked]").onclick = function () { self.openAddPerson({ linked_to: id }); };
-    const connect = function () {
-      const other = self.findPersonByName(panel.querySelector("[name='connect']").value);
-      if (!other || other.id === id) { self.toast("Personne introuvable"); return; }
-      const type = panel.querySelector("[name='connect_type']").value;
-      self.addOrUpdateLink(id, other.id, type, 2);
+    panel.querySelector("[data-done]").onclick = function () {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       self.showPerson(id);
-      self.graph.focusNode(id);
     };
-    panel.querySelector("[data-connect]").onclick = connect;
-    panel.querySelector("[name='connect']").addEventListener("keydown", function (evt) { if (evt.key === "Enter") connect(); });
   }
 
   /*
@@ -420,6 +526,7 @@ class Ui {
   hidePanel() {
     this.panel.hidden = true;
     this.current_id = null;
+    document.body.classList.remove("has-panel");
   }
 
   /*
@@ -428,8 +535,9 @@ class Ui {
    */
   refreshPanel() {
     if (this.current_id && !this.panel.hidden) {
-      if (this.store.getPerson(this.current_id)) this.showPerson(this.current_id);
-      else this.hidePanel();
+      if (!this.store.getPerson(this.current_id)) this.hidePanel();
+      else if (this.panel_mode === "edit") this.editPerson(this.current_id);
+      else this.showPerson(this.current_id);
     }
   }
 
@@ -454,40 +562,69 @@ class Ui {
   /* ------------------------------------------------------------------ */
 
   /*
-   * addOrUpdateLink — Crée un lien ou met à jour le lien existant entre deux personnes.
-   * Entrée : a, b (ids), type (string), strength (1-3). Sortie : id du lien.
+   * saveLinks — Crée ou met à jour plusieurs liaisons depuis une même personne (mode liaison).
+   * Entrée : source (id), targets ([{ id, feeling }]). Sortie : aucune.
    */
-  addOrUpdateLink(a, b, type, strength) {
-    const existing = this.store.data.links.find(function (l) {
-      return (l.source === a && l.target === b) || (l.source === b && l.target === a);
+  saveLinks(source, targets) {
+    if (!targets.length) return;
+    this.store.update("add-link", function (data) {
+      targets.forEach(function (t) {
+        const existing = data.links.find(function (l) {
+          return (l.source === source && l.target === t.id) || (l.source === t.id && l.target === source);
+        });
+        if (existing) existing.feeling = t.feeling;
+        else data.links.push(createLink(source, t.id, t.feeling));
+      });
     });
-    if (existing) {
-      this.store.update("edit-link", function () { existing.type = type; existing.strength = strength; });
-      return existing.id;
+  }
+
+  /*
+   * renderLinkMode — Bandeau et panneau du mode liaison (une barre par personne choisie).
+   * Entrée : aucune. Sortie : aucune.
+   */
+  renderLinkMode() {
+    const self = this;
+    const graph = this.graph;
+    const bar = document.getElementById("id-div-linkbar");
+    document.body.classList.toggle("is-link-mode", graph.is_link_mode);
+    if (!graph.is_link_mode) {
+      bar.hidden = true;
+      if (this.panel_mode === "link") this.hidePanel();
+      return;
     }
-    const link = createLink(a, b, type, strength);
-    this.store.update("add-link", function (data) { data.links.push(link); });
-    return link.id;
-  }
+    const source = this.store.getPerson(graph.link_source);
+    document.getElementById("id-p-linkbar-text").innerHTML = "<b>Mode liaison · " + escapeHtml(source ? source.name : "") + "</b><br>" +
+      "Touchez une ou plusieurs autres personnes pour les relier.";
+    document.getElementById("id-button-link-validate").disabled = !graph.link_targets.length;
+    bar.hidden = false;
 
-  /*
-   * openLinkPair — Dialogue après avoir choisi deux personnes en mode « Relier ».
-   * Entrée : a, b (ids). Sortie : aucune.
-   */
-  openLinkPair(a, b) {
-    const existing = this.store.data.links.find(function (l) {
-      return (l.source === a && l.target === b) || (l.source === b && l.target === a);
+    if (!graph.link_targets.length) {
+      if (this.panel_mode === "link" || !this.panel.hidden) this.hidePanel();
+      return;
+    }
+    this.panel_mode = "link";
+    this.current_id = null;
+    const store = this.store;
+    const html = "<div class='panel-head'><h2>Liaisons de " + escapeHtml(source.name) + "</h2></div>" +
+      "<p class='muted'>Règle le ressenti de chaque liaison.</p>" +
+      graph.link_targets.map(function (t) {
+        const person = store.getPerson(t.id);
+        return "<div class='link-row'><div class='link-row-head'><b>" + escapeHtml(person ? person.name : "?") + "</b>" +
+          "<button class='icon' data-remove-target='" + t.id + "' title='Retirer' aria-label='Retirer'>✕</button></div>" +
+          self.feelingSliderHtml("feeling_" + t.id, t.feeling, t.id) + "</div>";
+      }).join("");
+    const panel = this.openPanel(html);
+    this.bindFeelingSliders(panel, function (key, value) { graph.setTargetFeeling(key, value); });
+    panel.querySelectorAll("[data-remove-target]").forEach(function (b) {
+      b.onclick = function () { graph.toggleLinkTarget(b.dataset.removeTarget); };
     });
-    if (existing) return this.openLinkEditor(existing.id);
-    const id = this.addOrUpdateLink(a, b, a === ME_ID || b === ME_ID ? "friend" : "know", 2);
-    this.openLinkEditor(id, true);
   }
 
   /*
-   * openLinkEditor — Modifier le type, la force et la note d'un lien.
-   * Entrée : link_id, is_new (boolean). Sortie : aucune.
+   * openLinkEditor — Modifier le ressenti, la nature et la note d'une liaison.
+   * Entrée : link_id. Sortie : aucune.
    */
-  openLinkEditor(link_id, is_new) {
+  openLinkEditor(link_id) {
     const self = this;
     const store = this.store;
     const link = store.data.links.find(function (l) { return l.id === link_id; });
@@ -495,29 +632,24 @@ class Ui {
     const a = store.getPerson(link.source);
     const b = store.getPerson(link.target);
     const root = this.openDialog(
-      "<h2>" + escapeHtml(a.name) + " ↔ " + escapeHtml(b.name) + "</h2>" +
+      "<h2>" + escapeHtml(a.name) + " · " + escapeHtml(b.name) + "</h2>" +
       "<form id='id-form-link'>" +
-        "<div class='field-label'>Type de relation</div><div class='type-picker'>" + LINK_TYPES.map(function (t) {
-          return "<label style='--c:" + t.color + "'><input type='radio' name='type' value='" + t.id + "'" + (t.id === link.type ? " checked" : "") +
-            "><span>" + escapeHtml(t.name) + "</span></label>";
-        }).join("") + "</div>" +
-        "<div class='field-label'>Force du lien</div><div class='type-picker'>" + [1, 2, 3].map(function (s) {
-          return "<label style='--c:#7c5cff'><input type='radio' name='strength' value='" + s + "'" + (s === link.strength ? " checked" : "") +
-            "><span>" + ["Faible", "Moyen", "Fort"][s - 1] + "</span></label>";
-        }).join("") + "</div>" +
+        "<div class='field-label'>Ressenti</div>" + this.feelingSliderHtml("feeling", link.feeling) +
+        "<label>Nature de la relation<select name='nature'>" + this.natureOptionsHtml(link.nature) + "</select></label>" +
         "<label>Note<input name='note' value='" + escapeHtml(link.note) + "' placeholder='Ex : colocs en 2022'></label>" +
-        "<div class='actions'><button type='button' class='danger' data-delete-link>Supprimer le lien</button>" +
-        "<button type='submit' class='primary'>" + (is_new ? "OK" : "Enregistrer") + "</button></div>" +
+        "<div class='actions'><button type='button' class='danger' data-delete-link>Supprimer la liaison</button>" +
+        "<button type='button' data-close>Annuler</button><button type='submit' class='primary'>Enregistrer</button></div>" +
       "</form>"
     );
+    this.bindFeelingSliders(root);
     const form = root.querySelector("form");
     form.addEventListener("submit", function (evt) {
       evt.preventDefault();
       store.update("edit-link", function (data) {
         const l = data.links.find(function (x) { return x.id === link_id; });
         if (!l) return;
-        l.type = form.elements.type.value;
-        l.strength = Number(form.elements.strength.value);
+        l.feeling = Number(form.elements.feeling.value);
+        l.nature = form.elements.nature.value;
         l.note = form.elements.note.value.trim();
       });
       self.closeDialog();
@@ -527,7 +659,7 @@ class Ui {
       store.update("delete-link", function (data) { data.links = data.links.filter(function (l) { return l.id !== link_id; }); });
       self.closeDialog();
       self.refreshPanel();
-      self.toast("Lien supprimé", { label: "Annuler", run: function () { store.undo(); } });
+      self.toast("Liaison supprimée", { label: "Annuler", run: function () { store.undo(); } });
     };
   }
 
@@ -563,6 +695,7 @@ class Ui {
     const connectors = people.filter(function (p) { return degree[p.id]; })
       .sort(function (a, b) { return degree[b.id] - degree[a.id]; }).slice(0, 8);
     const isolated = people.filter(function (p) { return !degree[p.id]; });
+    const tensions = store.data.links.filter(function (l) { return l.feeling >= 4; });
     const item = function (p, extra) {
       return "<li><button class='rel' data-goto='" + p.id + "'><i style='background:" + getCircle(p.circle).color + "'></i>" +
         escapeHtml(p.name) + "<small>" + extra + "</small></button></li>";
@@ -577,6 +710,11 @@ class Ui {
         (birthdays.map(function (x) { return item(x.p, x.d === 0 ? "aujourd'hui 🎂" : "dans " + x.d + " j"); }).join("") || "<li class='muted'>Aucun dans les 45 jours (ou pas encore renseignés).</li>") + "</ul>" +
       "<h3>Super-connecteurs</h3><p class='muted'>Les personnes qui relient le plus de monde dans ton réseau.</p><ul class='relations'>" +
         (connectors.map(function (p) { return item(p, degree[p.id] + " liens"); }).join("") || "<li class='muted'>Relie des personnes entre elles pour les voir ici.</li>") + "</ul>" +
+      (tensions.length ? "<h3>Tensions (" + tensions.length + ")</h3><ul class='relations'>" + tensions.map(function (l) {
+        const a = store.getPerson(l.source), b = store.getPerson(l.target);
+        return a && b ? "<li><button class='rel' data-goto='" + b.id + "'><i style='background:" + getFeeling(l.feeling).color + "'></i>" +
+          escapeHtml(a.name) + " · " + escapeHtml(b.name) + "<small>" + escapeHtml(getFeeling(l.feeling).name) + "</small></button></li>" : "";
+      }).join("") + "</ul>" : "") +
       (isolated.length ? "<h3>Liées seulement à toi (" + isolated.length + ")</h3><p class='muted'>Qui connaissent-elles ? Ajoute des liens pour enrichir la carte.</p><ul class='relations'>" +
         isolated.slice(0, 30).map(function (p) { return item(p, getCircle(p.circle).name); }).join("") + "</ul>" : "") +
       "<div class='actions'><button class='primary' data-close>Fermer</button></div>"
@@ -585,7 +723,6 @@ class Ui {
       b.onclick = function () {
         self.closeDialog();
         self.graph.focusNode(b.dataset.goto);
-        self.graph.centerOn(b.dataset.goto);
         self.showPerson(b.dataset.goto);
       };
     });
@@ -632,18 +769,13 @@ class Ui {
    */
   updateBanner() {
     const banner = document.getElementById("id-div-banner");
-    const parts = [];
-    if (this.graph.is_link_mode) parts.push("🔗 Mode Relier : touche deux personnes pour les relier. <button data-banner='link'>Terminer</button>");
-    if (this.graph.hidden_groups.size) parts.push("🏷️ Filtre actif (" + this.graph.hidden_groups.size + " groupe(s) masqué(s)). <button data-banner='filter'>Tout afficher</button>");
-    banner.innerHTML = parts.join("<br>");
-    banner.hidden = !parts.length;
+    const count = this.graph.hidden_groups.size;
+    banner.innerHTML = count ? "Filtre actif : " + count + " groupe(s) masqué(s) <button data-banner='filter'>Tout afficher</button>" : "";
+    banner.hidden = !count;
+    document.getElementById("id-button-filter").classList.toggle("is-active", count > 0);
     const self = this;
-    banner.querySelectorAll("[data-banner]").forEach(function (b) {
-      b.onclick = function () {
-        if (b.dataset.banner === "link") document.getElementById("id-button-link-mode").click();
-        else { self.graph.setHiddenGroups(new Set()); self.updateBanner(); }
-      };
-    });
+    const button = banner.querySelector("[data-banner]");
+    if (button) button.onclick = function () { self.graph.setHiddenGroups(new Set()); self.updateBanner(); };
   }
 
   /*
@@ -652,25 +784,27 @@ class Ui {
    */
   openHelp() {
     this.openDialog(
-      "<h2>Le modèle : cercles de Dunbar + graphe</h2>" +
+      "<h2>Le modèle : cercles de Dunbar et liaisons</h2>" +
       "<p>L'anthropologue Robin Dunbar a montré que nos relations s'organisent en <b>couches</b> d'environ 5, 15, 50, 150 et 500 personnes : " +
       "plus on s'éloigne du centre, plus le lien est faible et moins on se voit.</p>" +
       "<ul class='help-list'>" + CIRCLES.map(function (c) {
         return "<li><i style='background:" + c.color + "'></i><b>" + c.id + ". " + escapeHtml(c.name) + "</b> (~" + c.limit + ") — " + escapeHtml(c.hint) +
           (c.contact_days ? " <small>Contact conseillé : tous les " + c.contact_days + " j.</small>" : "") + "</li>";
       }).join("") + "</ul>" +
-      "<p>Par-dessus, Social ajoute un <b>graphe de liens</b> (comme les outils de cartographie de réseaux type Kumu) : qui connaît qui, " +
-      "avec un type (famille, couple, travail…) et une force. Les <b>groupes</b> (Famille, Travail…) colorent le contour des bulles et occupent chacun " +
-      "un secteur des cercles.</p>" +
-      "<h3>Trois vues</h3><ul class='help-list'>" +
-      "<li><b>Cercles</b> : toi au centre, chaque anneau = une couche de Dunbar.</li>" +
-      "<li><b>Réseau</b> : disposition par forces, les amis communs se regroupent naturellement.</li>" +
-      "<li><b>Groupes</b> : une bulle par groupe principal (le premier groupe d'une personne).</li></ul>" +
-      "<h3>Raccourcis</h3><ul class='help-list'><li><b>N</b> ajouter · <b>L</b> relier · <b>/</b> rechercher · <b>F</b> recentrer · <b>Ctrl+Z</b> annuler · <b>Échap</b> fermer</li>" +
-      "<li>Double-clic sur une personne : ajouter quelqu'un de lié à elle.</li></ul>" +
+      "<p>Par-dessus, Social dessine les <b>liaisons</b> entre les personnes, colorées selon le ressenti :</p>" +
+      "<ul class='help-list'>" + FEELINGS.map(function (f) {
+        return "<li><i style='background:" + f.color + "'></i>" + escapeHtml(f.name) + "</li>";
+      }).join("") + "</ul>" +
+      "<h3>Utilisation</h3><ul class='help-list'>" +
+      "<li><b>Toucher</b> une personne : voir sa fiche. Le bouton <b>Modifier</b> en bas permet de la changer.</li>" +
+      "<li><b>Rester appuyé</b> sur une personne : mode liaison. Touche une ou plusieurs autres personnes, règle chaque barre, puis <b>Valider</b>.</li>" +
+      "<li>Toucher une liaison : modifier son ressenti, sa nature ou la supprimer.</li>" +
+      "<li>Double-toucher une personne : ajouter quelqu'un de lié à elle.</li>" +
+      "<li>Clavier : <b>N</b> ajouter · <b>/</b> rechercher · <b>F</b> recentrer · <b>Ctrl+Z</b> annuler · <b>Échap</b> fermer.</li></ul>" +
       "<h3>Confidentialité</h3><p>Tout est stocké <b>uniquement sur cet appareil</b> (rien n'est envoyé sur Internet). " +
       "Pense à faire « Sauvegarder (JSON) » de temps en temps, et à importer ce fichier pour passer d'un appareil à l'autre.</p>" +
       "<div class='actions'><button class='primary' data-close>Compris</button></div>"
     );
   }
+
 }

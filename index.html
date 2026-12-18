@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Social</title>
   <meta name="description" content="Social : la carte géante de tes relations, basée sur les cercles de Dunbar.">
-  <meta name="theme-color" content="#0f1222">
+  <meta name="theme-color" content="#121a2f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -19,39 +19,52 @@
       <img src="icons/icon.svg" alt="" width="28" height="28">
       <span>Social</span>
     </div>
-    <div class="view-switch" role="tablist" aria-label="Vue">
-      <button class="is-active" data-view="circles" id="id-button-view-circles" title="Cercles de Dunbar autour de toi">Cercles</button>
-      <button data-view="network" id="id-button-view-network" title="Réseau : qui connaît qui">Réseau</button>
-      <button data-view="groups" id="id-button-view-groups" title="Regroupé par groupe">Groupes</button>
-    </div>
-    <input id="id-input-search" type="search" placeholder="Rechercher…" autocomplete="off">
+    <nav class="view-switch" id="id-nav-views" aria-label="Vue">
+      <button class="is-active" data-view="circles" id="id-button-view-circles" title="Cercles de Dunbar autour de toi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" class="fill"/></svg><span>Cercles</span></button>
+      <button data-view="network" id="id-button-view-network" title="Réseau : qui connaît qui">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 8l8-1.5M7 9l4 7M17 8l-4 8"/></svg><span>Réseau</span></button>
+      <button data-view="groups" id="id-button-view-groups" title="Regroupé par groupe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Groupes</span></button>
+    </nav>
+    <input id="id-input-search" type="search" placeholder="Rechercher…" autocomplete="off" aria-label="Rechercher">
     <div class="header-actions">
-      <button id="id-button-add-person" class="primary" title="Ajouter une personne (N)">+ Personne</button>
-      <button id="id-button-link-mode" title="Relier deux personnes (L)">🔗 Relier</button>
-      <button id="id-button-menu" title="Plus" aria-haspopup="true">☰</button>
-    </div>
-    <div id="id-menu-more" class="menu" hidden>
-      <button data-action="stats">📊 Statistiques &amp; à recontacter</button>
-      <button data-action="filters">🏷️ Filtrer par groupe</button>
-      <button data-action="fit">🎯 Recentrer</button>
-      <button data-action="png">🖼️ Exporter en image</button>
-      <button data-action="export">💾 Sauvegarder (JSON)</button>
-      <button data-action="import">📂 Importer (JSON)</button>
-      <button data-action="demo">✨ Charger un exemple</button>
-      <button data-action="help">❓ Le modèle</button>
-      <button data-action="reset" class="danger">🗑️ Tout effacer</button>
-      <button data-action="install" id="id-button-install" hidden>📲 Installer l'app</button>
+      <button id="id-button-filter" class="square" title="Filtrer par groupe" aria-label="Filtrer par groupe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg></button>
     </div>
   </header>
+
+  <button id="id-button-add-person" class="square fab fab-left" title="Ajouter une personne (N)" aria-label="Ajouter une personne">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="id-button-menu" class="square fab fab-right" title="Menu" aria-label="Menu" aria-haspopup="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  <div id="id-menu-more" class="menu" hidden>
+    <button data-action="stats">Statistiques et à recontacter</button>
+    <button data-action="links" id="id-button-toggle-links">Masquer les liaisons</button>
+    <button data-action="fit">Recentrer la carte</button>
+    <button data-action="png">Exporter en image</button>
+    <button data-action="export">Sauvegarder (JSON)</button>
+    <button data-action="import">Importer (JSON)</button>
+    <button data-action="help">Le modèle et l'aide</button>
+    <button data-action="install" id="id-button-install" hidden>Installer l'app</button>
+    <button data-action="reset" class="danger">Tout effacer</button>
+  </div>
 
   <main id="id-main-graph">
     <div id="id-div-graph"></div>
     <div id="id-div-legend"></div>
     <div id="id-div-banner" hidden></div>
+    <div id="id-div-linkbar" hidden>
+      <p id="id-p-linkbar-text"></p>
+      <div class="linkbar-actions">
+        <button id="id-button-link-cancel">Annuler</button>
+        <button id="id-button-link-validate" class="primary">Valider</button>
+      </div>
+    </div>
     <div id="id-div-empty" hidden>
       <h2>Ta carte sociale est vide</h2>
       <p>Commence par ajouter les personnes les plus proches de toi.<br>Elles iront dans le cercle intime.</p>
-      <button class="primary" id="id-button-empty-add">+ Ajouter une personne</button>
+      <button class="primary" id="id-button-empty-add">Ajouter une personne</button>
       <button id="id-button-empty-demo">Voir un exemple</button>
     </div>
   </main>

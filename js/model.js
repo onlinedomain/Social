@@ -7,34 +7,43 @@
  *  - Les liens relient deux personnes (ou toi et une personne) avec un type et une force.
  */
 
-/* Cercles de Dunbar : taille théorique, fréquence de contact conseillée (jours). */
+/* Cercles de Dunbar : taille théorique, fréquence de contact conseillée (jours).
+   Palette douce et apaisante (pas de rouge) : du doré chaleureux au centre vers des bleus / lavande. */
 const CIRCLES = [
-  { id: 1, name: "Intime",        limit: 5,    contact_days: 7,   color: "#ff6b8b", hint: "Les personnes vers qui tu te tournes en cas de crise." },
-  { id: 2, name: "Proches",       limit: 15,   contact_days: 30,  color: "#ffa94d", hint: "Les amis très proches, la famille proche." },
-  { id: 3, name: "Amis",          limit: 50,   contact_days: 90,  color: "#ffd43b", hint: "Tu les inviterais à une grande fête." },
-  { id: 4, name: "Connaissances", limit: 150,  contact_days: 365, color: "#69db7c", hint: "Tu sais qui ils sont et ce qui vous lie." },
-  { id: 5, name: "Réseau",        limit: 500,  contact_days: 0,   color: "#74c0fc", hint: "Les visages et noms que tu reconnais." }
+  { id: 1, name: "Intime",        limit: 5,    contact_days: 7,   color: "#f6c87a", hint: "Les personnes vers qui tu te tournes en cas de crise." },
+  { id: 2, name: "Proches",       limit: 15,   contact_days: 30,  color: "#86d9c4", hint: "Les amis très proches, la famille proche." },
+  { id: 3, name: "Amis",          limit: 50,   contact_days: 90,  color: "#86c3ee", hint: "Tu les inviterais à une grande fête." },
+  { id: 4, name: "Connaissances", limit: 150,  contact_days: 365, color: "#a9afef", hint: "Tu sais qui ils sont et ce qui vous lie." },
+  { id: 5, name: "Réseau",        limit: 500,  contact_days: 0,   color: "#c9bfe3", hint: "Les visages et noms que tu reconnais." }
 ];
 
-/* Types de liens entre deux personnes. */
-const LINK_TYPES = [
-  { id: "family",   name: "Famille",       color: "#ff8787", style: "solid"  },
-  { id: "partner",  name: "Couple",        color: "#f06595", style: "solid"  },
-  { id: "friend",   name: "Amitié",        color: "#ffd43b", style: "solid"  },
-  { id: "work",     name: "Travail",       color: "#4dabf7", style: "solid"  },
-  { id: "study",    name: "Études",        color: "#9775fa", style: "solid"  },
-  { id: "know",     name: "Se connaissent", color: "#adb5bd", style: "dashed" },
-  { id: "conflict", name: "Tension",       color: "#fa5252", style: "dotted" }
+/* Ressenti d'une liaison : échelle à 5 crans, du vert (s'apprécient) au rouge (se détestent). */
+const FEELINGS = [
+  { value: 1, name: "S'adorent",      color: "#3fbf7f" },
+  { value: 2, name: "S'apprécient",   color: "#9ccc65" },
+  { value: 3, name: "Se connaissent", color: "#e6cf5c" },
+  { value: 4, name: "Tendu",          color: "#f0974f" },
+  { value: 5, name: "Se détestent",   color: "#e5534b" }
+];
+
+/* Nature (facultative) d'une liaison. */
+const LINK_NATURES = [
+  { id: "",        name: "Non précisée" },
+  { id: "family",  name: "Famille" },
+  { id: "partner", name: "Couple" },
+  { id: "friend",  name: "Amitié" },
+  { id: "work",    name: "Travail" },
+  { id: "study",   name: "Études" }
 ];
 
 /* Groupes proposés par défaut (l'utilisateur peut en créer d'autres librement). */
 const DEFAULT_GROUPS = ["Famille", "Amis", "Travail", "Études", "Sport", "Voisins", "En ligne"];
 
-/* Palette pour colorer automatiquement les groupes. */
-const GROUP_PALETTE = ["#ff8787", "#ffd43b", "#4dabf7", "#9775fa", "#63e6be", "#ffa94d", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7"];
+/* Palette pour colorer automatiquement les groupes (tons doux, sans rouge). */
+const GROUP_PALETTE = ["#f6c87a", "#86d9c4", "#86c3ee", "#a9afef", "#d7b8f0", "#9fd9a0", "#f3b58f", "#7fd3e0", "#e3c6a0", "#b6c8f5"];
 
 const ME_ID = "me";
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /*
  * createId — Génère un identifiant unique court.
@@ -80,12 +89,12 @@ function createPerson(fields) {
 }
 
 /*
- * createLink — Construit un lien entre deux nœuds.
- * Entrée : source (id), target (id), type (id de LINK_TYPES), strength (1-3).
- * Sortie : objet lien.
+ * createLink — Construit une liaison entre deux nœuds.
+ * Entrée : source (id), target (id), feeling (1-5), nature (id de LINK_NATURES, optionnel).
+ * Sortie : objet liaison.
  */
-function createLink(source, target, type, strength) {
-  return { id: createId("l"), source: source, target: target, type: type || "know", strength: strength || 2, note: "" };
+function createLink(source, target, feeling, nature) {
+  return { id: createId("l"), source: source, target: target, feeling: Number(feeling) || 3, nature: nature || "", note: "" };
 }
 
 /*
@@ -97,11 +106,34 @@ function getCircle(id) {
 }
 
 /*
- * getLinkType — Retourne la définition d'un type de lien.
- * Entrée : id (string). Sortie : objet type.
+ * getFeeling — Retourne la définition d'un cran de ressenti.
+ * Entrée : value (1-5). Sortie : objet { value, name, color }.
  */
-function getLinkType(id) {
-  return LINK_TYPES.find(function (t) { return t.id === id; }) || LINK_TYPES[5];
+function getFeeling(value) {
+  return FEELINGS[Math.min(5, Math.max(1, Number(value) || 3)) - 1];
+}
+
+/*
+ * getNature — Retourne la définition d'une nature de liaison.
+ * Entrée : id (string). Sortie : objet { id, name }.
+ */
+function getNature(id) {
+  return LINK_NATURES.find(function (n) { return n.id === id; }) || LINK_NATURES[0];
+}
+
+/*
+ * migrateLink — Convertit une liaison de l'ancien format (type + force) vers le ressenti 1-5.
+ * Entrée : l (objet liaison quelconque). Sortie : objet liaison au format actuel.
+ */
+function migrateLink(l) {
+  let feeling = Number(l.feeling);
+  if (!feeling) {
+    if (l.type === "conflict") feeling = 5;
+    else if (l.type === "know") feeling = 3;
+    else feeling = Number(l.strength) >= 3 ? 1 : 2;
+  }
+  const nature = l.nature !== undefined ? l.nature : (getNature(l.type).id || "");
+  return { id: l.id || createId("l"), source: l.source, target: l.target, feeling: Math.min(5, Math.max(1, feeling)), nature: nature, note: l.note || "" };
 }
 
 /*
@@ -162,8 +194,7 @@ function normalizeData(raw) {
   });
   (raw.links || []).forEach(function (l) {
     if (!l || !known_ids.has(l.source) || !known_ids.has(l.target) || l.source === l.target) return;
-    const link = Object.assign(createLink(l.source, l.target, l.type, l.strength), l);
-    data.links.push(link);
+    data.links.push(migrateLink(l));
   });
   return data;
 }
@@ -179,7 +210,7 @@ function createDemoData() {
     data.people.push(p);
     return p.id;
   };
-  const link = function (a, b, type, strength) { data.links.push(createLink(a, b, type, strength)); };
+  const link = function (a, b, feeling, nature) { data.links.push(createLink(a, b, feeling, nature)); };
   const iso = function (days_ago) { return new Date(Date.now() - days_ago * 86400000).toISOString().slice(0, 10); };
 
   const maman = add("Maman", 1, ["Famille"], { last_contact: iso(3) });
@@ -199,12 +230,12 @@ function createDemoData() {
   const zoe = add("Zoé", 5, ["En ligne"]);
   const alex = add("Alex", 5, ["Sport"]);
 
-  link(ME_ID, maman, "family", 3); link(ME_ID, papa, "family", 3); link(ME_ID, hugo, "family", 3);
-  link(maman, papa, "partner", 3); link(maman, hugo, "family", 3); link(papa, hugo, "family", 3);
-  link(ME_ID, lea, "friend", 3); link(lea, nora, "friend", 2); link(lea, sam, "know", 1);
-  link(ME_ID, sam, "friend", 3); link(sam, yanis, "friend", 2); link(sam, alex, "know", 1); link(yanis, alex, "know", 1);
-  link(ME_ID, ines, "study", 2); link(ines, tom, "study", 2); link(tom, emma, "study", 1); link(ines, emma, "know", 1);
-  link(ME_ID, chloe, "work", 2); link(chloe, marc, "work", 2); link(chloe, julie, "work", 2); link(marc, julie, "conflict", 1);
-  link(ME_ID, paul, "know", 1); link(hugo, nora, "partner", 3); link(ME_ID, zoe, "know", 1);
+  link(ME_ID, maman, 1, "family"); link(ME_ID, papa, 2, "family"); link(ME_ID, hugo, 2, "family");
+  link(maman, papa, 1, "partner"); link(maman, hugo, 1, "family"); link(papa, hugo, 4, "family");
+  link(ME_ID, lea, 1, "friend"); link(lea, nora, 2, "friend"); link(lea, sam, 3);
+  link(ME_ID, sam, 1, "friend"); link(sam, yanis, 2, "friend"); link(sam, alex, 3); link(yanis, alex, 3);
+  link(ME_ID, ines, 2, "study"); link(ines, tom, 2, "study"); link(tom, emma, 3, "study"); link(ines, emma, 4);
+  link(ME_ID, chloe, 2, "work"); link(chloe, marc, 3, "work"); link(chloe, julie, 2, "work"); link(marc, julie, 5, "work");
+  link(ME_ID, paul, 3); link(hugo, nora, 1, "partner"); link(ME_ID, zoe, 3);
   return data;
 }

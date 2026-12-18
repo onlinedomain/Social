@@ -13,7 +13,8 @@ const NO_GROUP = "Sans groupe";
 class GraphView {
   /*
    * constructor — Crée le graphe dans un conteneur.
-   * Entrée : container (HTMLElement), store (Store), handlers ({ onSelect, onLinkPair, onBackgroundTap, onDoubleTapNode }).
+   * Entrée : container (HTMLElement), store (Store),
+   *          handlers ({ onSelect, onSelectLink, onBackgroundTap, onDoubleTapNode, onLinkModeChange }).
    * Sortie : instance de GraphView.
    */
   constructor(container, store, handlers) {
@@ -22,14 +23,18 @@ class GraphView {
     this.view = "circles";
     this.is_link_mode = false;
     this.link_source = null;
+    this.link_targets = [];       // [{ id, feeling }] en mode liaison
+    this.is_links_visible = true;
     this.hidden_groups = new Set();
     this.search_text = "";
+    this.hold_time = 0;
     this.cy = cytoscape({
       container: container,
       wheelSensitivity: 0.25,
       minZoom: 0.05,
       maxZoom: 3,
       boxSelectionEnabled: false,
+      autounselectify: true,
       style: this.buildStyle()
     });
     this.bindEvents();
@@ -42,101 +47,182 @@ class GraphView {
   buildStyle() {
     return [
       { selector: "node", style: {
-        "label": "data(label)", "color": "#e9ecf5", "font-size": 12, "font-weight": 600,
-        "text-valign": "bottom", "text-margin-y": 5, "text-outline-color": "#0f1222", "text-outline-width": 3,
+        "label": "data(label)", "color": "#e8edf7", "font-size": 12, "font-weight": 600,
+        "text-valign": "bottom", "text-margin-y": 5, "text-outline-color": "#121a2f", "text-outline-width": 3,
         "background-color": "data(color)", "width": "data(size)", "height": "data(size)",
         "border-width": 3, "border-color": "data(border)", "transition-property": "opacity", "transition-duration": "0.2s",
         "min-zoomed-font-size": 7, "z-index": 10
       } },
       { selector: "node.me", style: {
-        "background-color": "#ffffff", "border-color": "#7c5cff", "border-width": 5, "color": "#0f1222",
+        "background-color": "#ffffff", "border-color": "#6fa8f5", "border-width": 5, "color": "#121a2f",
         "text-valign": "center", "text-margin-y": 0, "text-outline-width": 0, "font-size": 14, "font-weight": 800
       } },
-      { selector: "node.overdue", style: { "border-style": "double", "border-width": 6, "border-color": "#ff4d6d" } },
+      { selector: "node.overdue", style: { "border-style": "dashed", "border-width": 4, "border-color": "#f6c87a" } },
       { selector: "node.ring", style: {
-        "background-opacity": 0.04, "background-color": "data(color)", "border-width": 2, "border-style": "dashed",
-        "border-color": "data(color)", "border-opacity": 0.45, "label": "data(label)", "text-valign": "top",
+        "background-opacity": 0.035, "background-color": "data(color)", "border-width": 2, "border-style": "dashed",
+        "border-color": "data(color)", "border-opacity": 0.4, "label": "data(label)", "text-valign": "top",
         "text-margin-y": 22, "color": "data(color)", "font-size": 16, "font-weight": 700, "events": "no",
         "z-index": 0, "text-outline-width": 0, "min-zoomed-font-size": 0
       } },
       { selector: "node.group-box", style: {
-        "background-color": "data(color)", "background-opacity": 0.08, "border-color": "data(color)", "border-width": 2,
-        "border-opacity": 0.6, "shape": "round-rectangle", "label": "data(label)", "text-valign": "top", "text-margin-y": -6,
+        "background-color": "data(color)", "background-opacity": 0.07, "border-color": "data(color)", "border-width": 2,
+        "border-opacity": 0.55, "shape": "round-rectangle", "label": "data(label)", "text-valign": "top", "text-margin-y": -6,
         "color": "data(color)", "font-size": 18, "font-weight": 800, "padding": 24, "text-outline-width": 0
       } },
       { selector: "edge", style: {
         "width": "data(width)", "line-color": "data(color)", "line-style": "data(style)", "curve-style": "bezier",
-        "opacity": 0.55, "transition-property": "opacity", "transition-duration": "0.2s"
+        "opacity": 0.6, "transition-property": "opacity", "transition-duration": "0.2s"
       } },
-      { selector: "edge.from-me", style: { "opacity": 0.18 } },
+      { selector: "edge.from-me", style: { "opacity": 0.22 } },
+      { selector: "edge.preview", style: { "opacity": 1, "line-style": "solid", "width": 4, "z-index": 20 } },
       { selector: ".faded", style: { "opacity": 0.08 } },
       { selector: "edge.highlight", style: { "opacity": 1, "z-index": 9 } },
-      { selector: "node:selected", style: { "border-color": "#ffffff", "border-width": 5, "overlay-opacity": 0 } },
-      { selector: "node.link-source", style: { "border-color": "#7c5cff", "border-width": 8 } },
+      { selector: "node.focused", style: { "border-color": "#ffffff", "border-width": 5, "border-style": "solid" } },
+      { selector: "node.link-source", style: { "border-color": "#ffffff", "border-width": 8, "opacity": 1 } },
+      { selector: "node.link-target", style: { "border-color": "#ffffff", "border-width": 5, "opacity": 1 } },
       { selector: "node.match", style: { "border-color": "#ffffff", "border-width": 6 } },
-      { selector: ".hidden", style: { "display": "none" } }
+      { selector: ".hidden, edge.links-off", style: { "display": "none" } }
     ];
   }
 
   /*
-   * bindEvents — Gère les clics / taps sur le graphe.
+   * isPersonNode — Indique si un élément est une personne (ou « Moi »), pas un décor.
+   * Entrée : el (élément Cytoscape). Sortie : boolean.
+   */
+  isPersonNode(el) {
+    return el.isNode() && !el.hasClass("ring") && !el.hasClass("group-box");
+  }
+
+  /*
+   * bindEvents — Gère les taps, appuis longs et double-taps sur le graphe.
    * Entrée : aucune. Sortie : aucune.
    */
   bindEvents() {
     const self = this;
+    this.cy.on("taphold", "node", function (evt) {
+      if (!self.isPersonNode(evt.target)) return;
+      self.hold_time = Date.now();
+      if (navigator.vibrate) navigator.vibrate(30);
+      if (self.is_link_mode) self.toggleLinkTarget(evt.target.id());
+      else self.startLinkMode(evt.target.id());
+    });
     this.cy.on("tap", "node", function (evt) {
       const node = evt.target;
-      if (node.hasClass("ring") || node.hasClass("group-box")) return;
+      if (!self.isPersonNode(node) || Date.now() - self.hold_time < 450) return;
       if (self.is_link_mode) {
-        self.handleLinkTap(node.id());
+        self.toggleLinkTarget(node.id());
         return;
       }
       self.focusNode(node.id());
       self.handlers.onSelect(node.id());
     });
     this.cy.on("dbltap", "node", function (evt) {
-      if (!evt.target.hasClass("ring") && !evt.target.hasClass("group-box")) self.handlers.onDoubleTapNode(evt.target.id());
+      if (self.isPersonNode(evt.target) && !self.is_link_mode) self.handlers.onDoubleTapNode(evt.target.id());
     });
     this.cy.on("tap", function (evt) {
-      if (evt.target === self.cy) {
+      if (evt.target === self.cy && !self.is_link_mode) {
         self.clearFocus();
         self.handlers.onBackgroundTap();
       }
     });
     this.cy.on("tap", "edge", function (evt) {
-      if (!self.is_link_mode) self.handlers.onSelectLink(evt.target.id());
+      if (!self.is_link_mode && !evt.target.hasClass("preview")) self.handlers.onSelectLink(evt.target.id());
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mode liaison (appui long sur une personne)                          */
+  /* ------------------------------------------------------------------ */
+
+  /*
+   * startLinkMode — Entre en mode liaison à partir d'une personne.
+   * Entrée : source_id (string). Sortie : aucune.
+   */
+  startLinkMode(source_id) {
+    this.is_link_mode = true;
+    this.link_source = source_id;
+    this.link_targets = [];
+    this.clearFocus();
+    this.cy.getElementById(source_id).addClass("link-source");
+    this.handlers.onLinkModeChange();
+  }
+
+  /*
+   * existingFeeling — Ressenti d'une liaison déjà existante entre deux personnes.
+   * Entrée : a, b (ids). Sortie : number (1-5) ou null.
+   */
+  existingFeeling(a, b) {
+    const link = this.store.data.links.find(function (l) {
+      return (l.source === a && l.target === b) || (l.source === b && l.target === a);
+    });
+    return link ? link.feeling : null;
+  }
+
+  /*
+   * toggleLinkTarget — Ajoute / retire une personne à relier (avec aperçu de la liaison).
+   * Entrée : id (string). Sortie : aucune.
+   */
+  toggleLinkTarget(id) {
+    if (id === this.link_source) return;
+    const index = this.link_targets.findIndex(function (t) { return t.id === id; });
+    if (index !== -1) {
+      this.link_targets.splice(index, 1);
+      this.cy.getElementById(id).removeClass("link-target");
+    } else {
+      this.link_targets.push({ id: id, feeling: this.existingFeeling(this.link_source, id) || 3 });
+      this.cy.getElementById(id).addClass("link-target");
+    }
+    this.drawPreview();
+    this.handlers.onLinkModeChange();
+  }
+
+  /*
+   * setTargetFeeling — Modifie le ressenti d'une personne à relier (barre).
+   * Entrée : id (string), feeling (1-5). Sortie : aucune.
+   */
+  setTargetFeeling(id, feeling) {
+    const target = this.link_targets.find(function (t) { return t.id === id; });
+    if (target) target.feeling = Number(feeling);
+    this.drawPreview();
+  }
+
+  /*
+   * drawPreview — Dessine les liaisons en cours (couleur selon la barre).
+   * Entrée : aucune. Sortie : aucune.
+   */
+  drawPreview() {
+    const cy = this.cy;
+    const source = this.link_source;
+    cy.edges(".preview").remove();
+    this.link_targets.forEach(function (t) {
+      const feeling = getFeeling(t.feeling);
+      cy.add({ group: "edges", classes: "preview",
+        data: { id: "preview_" + t.id, source: source, target: t.id, color: feeling.color, style: "solid", width: 4 } });
     });
   }
 
   /*
-   * handleLinkTap — Mode « Relier » : 1er tap = source, 2e tap = cible.
-   * Entrée : id (string). Sortie : aucune.
+   * stopLinkMode — Quitte le mode liaison.
+   * Entrée : aucune. Sortie : les liaisons choisies [{ id, feeling }] et la source.
    */
-  handleLinkTap(id) {
-    if (!this.link_source) {
-      this.link_source = id;
-      this.cy.getElementById(id).addClass("link-source");
-      return;
-    }
-    if (this.link_source === id) {
-      this.cy.getElementById(id).removeClass("link-source");
-      this.link_source = null;
-      return;
-    }
-    const source = this.link_source;
-    this.cy.getElementById(source).removeClass("link-source");
+  stopLinkMode() {
+    const result = { source: this.link_source, targets: this.link_targets.slice() };
+    this.cy.edges(".preview").remove();
+    this.cy.nodes().removeClass("link-source link-target");
+    this.is_link_mode = false;
     this.link_source = null;
-    this.handlers.onLinkPair(source, id);
+    this.link_targets = [];
+    this.handlers.onLinkModeChange();
+    return result;
   }
 
   /*
-   * setLinkMode — Active / désactive le mode « Relier ».
-   * Entrée : is_on (boolean). Sortie : aucune.
+   * setLinksVisible — Affiche ou masque toutes les liaisons.
+   * Entrée : is_visible (boolean). Sortie : aucune.
    */
-  setLinkMode(is_on) {
-    this.is_link_mode = is_on;
-    if (this.link_source) this.cy.getElementById(this.link_source).removeClass("link-source");
-    this.link_source = null;
+  setLinksVisible(is_visible) {
+    this.is_links_visible = is_visible;
+    this.cy.edges().not(".preview").toggleClass("links-off", !is_visible);
   }
 
   /*
@@ -150,7 +236,7 @@ class GraphView {
       id: person.id,
       label: person.name,
       color: circle.color,
-      border: group ? this.store.getGroupColor(group) : "#2b3050",
+      border: group ? this.store.getGroupColor(group) : "#2f3d66",
       size: NODE_SIZES[person.circle],
       circle: person.circle,
       group: group || NO_GROUP
@@ -162,10 +248,10 @@ class GraphView {
    * Entrée : link. Sortie : objet data Cytoscape.
    */
   edgeData(link) {
-    const type = getLinkType(link.type);
+    const feeling = getFeeling(link.feeling);
     return {
       id: link.id, source: link.source, target: link.target,
-      color: type.color, style: type.style, width: 1 + link.strength * 1.4
+      color: feeling.color, style: link.feeling === 3 ? "dashed" : "solid", width: link.feeling === 1 || link.feeling === 5 ? 3.5 : 2.5
     };
   }
 
@@ -184,7 +270,7 @@ class GraphView {
       // « Moi »
       let me = cy.getElementById(ME_ID);
       if (me.empty()) me = cy.add({ group: "nodes", data: { id: ME_ID }, classes: "me", position: { x: 0, y: 0 } });
-      me.data({ label: data.me.name || "Moi", color: "#ffffff", border: "#7c5cff", size: NODE_SIZES[0], circle: 0, group: "" });
+      me.data({ label: data.me.name || "Moi", color: "#ffffff", border: "#6fa8f5", size: NODE_SIZES[0], circle: 0, group: "" });
 
       data.people.forEach(function (p) {
         wanted.add(p.id);
@@ -204,9 +290,10 @@ class GraphView {
         if (edge.empty()) edge = cy.add({ group: "edges", data: self.edgeData(l) });
         else edge.data(self.edgeData(l));
         edge.toggleClass("from-me", l.source === ME_ID || l.target === ME_ID);
+        edge.toggleClass("links-off", !self.is_links_visible);
       });
 
-      cy.elements().not(".ring, .group-box").forEach(function (el) {
+      cy.elements().not(".ring, .group-box, .preview").forEach(function (el) {
         if (!wanted.has(el.id())) el.remove();
       });
     });
@@ -417,8 +504,8 @@ class GraphView {
     this.cy.elements().not(".ring, .group-box").addClass("faded").removeClass("highlight");
     hood.removeClass("faded");
     hood.edges().addClass("highlight");
-    this.cy.$(":selected").unselect();
-    node.select();
+    this.cy.nodes(".focused").removeClass("focused");
+    node.addClass("focused");
   }
 
   /*
@@ -426,19 +513,30 @@ class GraphView {
    * Entrée : aucune. Sortie : aucune.
    */
   clearFocus() {
-    this.cy.elements().removeClass("faded highlight");
-    this.cy.$(":selected").unselect();
+    this.cy.elements().removeClass("faded highlight focused");
     this.applySearch();
   }
 
   /*
-   * centerOn — Centre la caméra sur une personne.
+   * centerOn — Centre la caméra sur une personne, dans la zone restée visible
+   * (au-dessus de la fiche sur téléphone, à gauche du panneau sur ordinateur).
    * Entrée : id. Sortie : aucune.
    */
   centerOn(id) {
     const node = this.cy.getElementById(id);
     if (node.empty()) return;
-    this.cy.animate({ center: { eles: node }, zoom: Math.max(this.cy.zoom(), 1.1) }, { duration: 400 });
+    const width = this.cy.width();
+    const height = this.cy.height();
+    const panel = document.getElementById("id-panel-side");
+    const is_panel_open = panel && !panel.hidden;
+    const is_phone = window.matchMedia("(max-width: 760px)").matches;
+    const rect = is_panel_open ? panel.getBoundingClientRect() : null;
+    const top = 64;
+    const bottom = is_panel_open && is_phone ? rect.top : height;
+    const right = is_panel_open && !is_phone ? rect.left : width;
+    const zoom = Math.max(this.cy.zoom(), is_phone ? 0.8 : 1.1);
+    const pos = node.position();
+    this.cy.animate({ zoom: zoom, pan: { x: right / 2 - pos.x * zoom, y: (top + bottom) / 2 - pos.y * zoom } }, { duration: 400 });
   }
 
   /*
@@ -511,6 +609,6 @@ class GraphView {
    * Entrée : aucune. Sortie : Blob.
    */
   exportPng() {
-    return this.cy.png({ output: "blob", bg: "#0f1222", full: true, scale: 2, maxWidth: 8000, maxHeight: 8000 });
+    return this.cy.png({ output: "blob", bg: "#121a2f", full: true, scale: 2, maxWidth: 8000, maxHeight: 8000 });
   }
 }

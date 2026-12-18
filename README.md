@@ -4,26 +4,29 @@
 
 👉 **App : https://onlinedomain.github.io/Social/**
 
-## Le modèle : cercles de Dunbar + graphe de liens
+## Le modèle : cercles de Dunbar + liaisons
 
 - **Cercles de Dunbar** (Robin Dunbar, anthropologue) : nos relations s'organisent en couches d'environ
   **5 intimes, 15 proches, 50 amis, 150 connaissances, 500 réseau**. Chaque personne est placée dans un cercle.
   Social te dit qui recontacter selon le rythme conseillé du cercle (7 j, 30 j, 90 j, 1 an).
-- **Graphe typé** (comme les outils de cartographie de réseaux) : qui connaît qui, avec un type
-  (famille, couple, amitié, travail, études, se connaissent, tension) et une force (1 à 3).
+- **Liaisons** entre personnes, avec un ressenti sur 5 crans, du vert au rouge :
+  s'adorent · s'apprécient · se connaissent · tendu · se détestent (+ nature facultative : famille, couple, travail…).
 - **Groupes** (Famille, Travail, Sport…) : couleur du contour, secteur angulaire dans la vue Cercles.
 
-## Fonctionnalités
+## Utilisation
 
-- 3 vues : **Cercles** (toi au centre), **Réseau** (disposition par forces), **Groupes** (blocs par groupe).
-- Ajout rapide, **ajout en masse** (un nom par ligne, `Nom ; groupe1, groupe2`), mode **Relier** (touche deux personnes).
-- Fiche personne : cercle, groupes, dernier contact (« Contacté aujourd'hui »), anniversaire, téléphone, e-mail, notes, relations.
-- Statistiques : remplissage des cercles, à recontacter, anniversaires à venir, super-connecteurs, personnes isolées.
-- Recherche, filtre par groupe, annuler (Ctrl+Z), export PNG, sauvegarde / import JSON.
+- **Toucher** une personne : sa fiche s'affiche en lecture seule ; le bouton **Modifier** en bas permet de la changer.
+- **Rester appuyé** sur une personne : mode liaison. Touche une ou plusieurs autres personnes, règle la barre de chaque
+  liaison, puis **Valider** (ou **Annuler**).
+- Toucher une liaison : modifier son ressenti, sa nature, ou la supprimer.
+- Sur téléphone : vues (Cercles, Réseau, Groupes) dans la barre du bas, **+** en bas à gauche, menu en bas à droite,
+  filtre par groupe en haut à droite.
+- Menu : statistiques (cercles, à recontacter, anniversaires, super-connecteurs, tensions), afficher / masquer les
+  liaisons, recentrer, export PNG, sauvegarde / import JSON, aide.
 - **Confidentialité** : les données restent dans le navigateur (localStorage), rien n'est envoyé à un serveur.
   Utilise « Sauvegarder (JSON) » pour garder une copie ou passer d'un appareil à l'autre.
 
-Raccourcis : `N` ajouter · `L` relier · `/` rechercher · `F` recentrer · `Échap` fermer.
+Raccourcis clavier : `N` ajouter · `/` rechercher · `F` recentrer · `Ctrl+Z` annuler · `Échap` fermer.
 
 ## Technique
 
