@@ -1,8 +1,11 @@
 /*
  * sw.js — Service worker : met l'app en cache pour qu'elle marche hors-ligne.
- * Stratégie : réseau d'abord (pour avoir les mises à jour), cache en secours.
+ * Stratégie : réseau d'abord en revalidant toujours auprès du serveur (cache HTTP ignoré),
+ * copie locale seulement hors-ligne. Ainsi chaque mise en ligne est visible dès l'ouverture suivante.
+ * Changer APP_VERSION à chaque publication force aussi la mise à jour du service worker.
  */
-const CACHE_NAME = "social-v6";
+const APP_VERSION = "2026.12.18-7";
+const CACHE_NAME = "social-" + APP_VERSION;
 const APP_FILES = [
   "./",
   "index.html",
@@ -21,7 +24,10 @@ const APP_FILES = [
 ];
 
 self.addEventListener("install", function (evt) {
-  evt.waitUntil(caches.open(CACHE_NAME).then(function (cache) { return cache.addAll(APP_FILES); }).then(function () { return self.skipWaiting(); }));
+  evt.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
+    // cache: "reload" : on télécharge les fichiers frais, jamais la copie du cache HTTP du navigateur
+    return cache.addAll(APP_FILES.map(function (url) { return new Request(url, { cache: "reload" }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function (evt) {
@@ -33,7 +39,8 @@ self.addEventListener("activate", function (evt) {
 self.addEventListener("fetch", function (evt) {
   if (evt.request.method !== "GET" || new URL(evt.request.url).origin !== self.location.origin) return;
   evt.respondWith(
-    fetch(evt.request).then(function (response) {
+    // cache: "no-cache" : le navigateur redemande toujours au serveur s'il y a du nouveau (réponse 304 légère sinon)
+    fetch(evt.request.url, { cache: "no-cache", credentials: "same-origin" }).then(function (response) {
       const copy = response.clone();
       if (response.ok) caches.open(CACHE_NAME).then(function (cache) { cache.put(evt.request, copy); });
       return response;
@@ -41,4 +48,8 @@ self.addEventListener("fetch", function (evt) {
       return caches.match(evt.request, { ignoreSearch: true }).then(function (hit) { return hit || caches.match("index.html"); });
     })
   );
+});
+
+self.addEventListener("message", function (evt) {
+  if (evt.data === "version" && evt.ports[0]) evt.ports[0].postMessage(APP_VERSION);
 });

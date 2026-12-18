@@ -208,8 +208,37 @@
     document.getElementById("id-button-install").hidden = false;
   });
   if ("serviceWorker" in navigator) {
+    const had_controller = !!navigator.serviceWorker.controller;
+    let is_reloading = false;
+    // Quand une nouvelle version prend la main, on recharge une fois pour l'afficher tout de suite.
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!had_controller || is_reloading) return;
+      is_reloading = true;
+      location.reload();
+    });
     const register = function () {
-      navigator.serviceWorker.register("sw.js").catch(function (err) { console.warn("Service worker non enregistré", err); });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (registration) {
+        registration.update();
+        // L'app installée reste souvent ouverte en arrière-plan : on vérifie à chaque retour dessus.
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") registration.update();
+        });
+        showVersion();
+      }).catch(function (err) { console.warn("Service worker non enregistré", err); });
+    };
+    /*
+     * showVersion — Affiche la version de l'app (donnée par le service worker) en bas du menu.
+     * Entrée : aucune. Sortie : aucune.
+     */
+    const showVersion = function () {
+      navigator.serviceWorker.ready.then(function (registration) {
+        if (!registration.active) return;
+        const channel = new MessageChannel();
+        channel.port1.onmessage = function (evt) {
+          document.getElementById("id-p-version").textContent = "Version " + evt.data;
+        };
+        registration.active.postMessage("version", [channel.port2]);
+      });
     };
     // le démarrage attend les photos : la page peut déjà être chargée à ce moment-là
     if (document.readyState === "complete") register();
