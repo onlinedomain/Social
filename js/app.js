@@ -1,0 +1,211 @@
+/*
+ * app.js — Point d'entrée : relie le stockage, le graphe et l'interface.
+ */
+
+(function () {
+  const store = new Store();
+  let ui = null;
+  let deferred_install = null;
+
+  const graph = new GraphView(document.getElementById("id-div-graph"), store, {
+    onSelect: function (id) { ui.showPerson(id); },
+    onSelectLink: function (id) { ui.openLinkEditor(id); },
+    onBackgroundTap: function () { ui.hidePanel(); },
+    onDoubleTapNode: function (id) { ui.openAddPerson({ linked_to: id }); },
+    onLinkPair: function (a, b) { ui.openLinkPair(a, b); }
+  });
+  ui = new Ui(store, graph);
+
+  /*
+   * renderLegend — Légende des cercles et des types de liens.
+   * Entrée : aucune. Sortie : aucune.
+   */
+  function renderLegend() {
+    const legend = document.getElementById("id-div-legend");
+    legend.innerHTML = "<details><summary>Légende</summary>" +
+      CIRCLES.map(function (c) { return "<div><i style='background:" + c.color + "'></i>" + escapeHtml(c.name) + "</div>"; }).join("") +
+      "<hr>" + LINK_TYPES.map(function (t) {
+        return "<div><s style='border-top:3px " + t.style + " " + t.color + "'></s>" + escapeHtml(t.name) + "</div>";
+      }).join("") + "<hr><div><i class='ring-overdue'></i>À recontacter</div></details>";
+  }
+
+  /*
+   * updateEmptyState — Affiche l'écran d'accueil quand la carte est vide.
+   * Entrée : aucune. Sortie : aucune.
+   */
+  function updateEmptyState() {
+    document.getElementById("id-div-empty").hidden = store.data.people.length > 0;
+  }
+
+  /*
+   * downloadBlob — Télécharge un fichier.
+   * Entrée : blob (Blob), filename (string). Sortie : aucune.
+   */
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  /*
+   * setLinkMode — Active / désactive le mode Relier (bouton + graphe + bandeau).
+   * Entrée : is_on (boolean). Sortie : aucune.
+   */
+  function setLinkMode(is_on) {
+    graph.setLinkMode(is_on);
+    document.getElementById("id-button-link-mode").classList.toggle("is-active", is_on);
+    ui.updateBanner();
+  }
+
+  /*
+   * runMenuAction — Exécute une action du menu « ☰ ».
+   * Entrée : action (string). Sortie : aucune.
+   */
+  function runMenuAction(action) {
+    document.getElementById("id-menu-more").hidden = true;
+    const stamp = todayIso();
+    if (action === "stats") ui.openStats();
+    else if (action === "filters") ui.openFilters();
+    else if (action === "fit") graph.fit();
+    else if (action === "png") downloadBlob(graph.exportPng(), "social-" + stamp + ".png");
+    else if (action === "export") {
+      downloadBlob(new Blob([JSON.stringify(store.data, null, 2)], { type: "application/json" }), "social-" + stamp + ".json");
+      localStorage.setItem("social.last_backup", stamp);
+      ui.toast("Sauvegarde téléchargée");
+    } else if (action === "import") document.getElementById("id-input-import").click();
+    else if (action === "demo") {
+      if (store.data.people.length && !confirm("Remplacer ta carte actuelle par l'exemple ? (tu pourras annuler avec Ctrl+Z)")) return;
+      store.replace(createDemoData(), "demo");
+      graph.layout(false);
+      ui.toast("Exemple chargé", { label: "Annuler", run: function () { store.undo(); } });
+    } else if (action === "help") ui.openHelp();
+    else if (action === "reset") {
+      if (!confirm("Effacer toute ta carte sociale de cet appareil ?")) return;
+      store.replace(createEmptyData(store.data.me.name), "reset");
+      ui.hidePanel();
+      ui.toast("Carte effacée", { label: "Annuler", run: function () { store.undo(); } });
+    } else if (action === "install" && deferred_install) {
+      deferred_install.prompt();
+      deferred_install = null;
+      document.getElementById("id-button-install").hidden = true;
+    }
+  }
+
+  /* --- Réactions aux changements de données --- */
+  store.onChange(function (data, reason) {
+    const is_relayout = ["demo", "replace", "import", "reset", "undo", "edit-circle", "edit-groups", "add-many"].indexOf(reason) !== -1;
+    graph.sync(is_relayout && graph.view !== "network" || ["demo", "import", "add-many"].indexOf(reason) !== -1);
+    updateEmptyState();
+    if (reason === "undo") ui.refreshPanel();
+  });
+
+  /* --- Barre du haut --- */
+  document.querySelectorAll("[data-view]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("is-active", b === button); });
+      graph.setView(button.dataset.view);
+      localStorage.setItem("social.view", button.dataset.view);
+    });
+  });
+  document.getElementById("id-button-add-person").onclick = function () { ui.openAddPerson(); };
+  document.getElementById("id-button-empty-add").onclick = function () { ui.openAddPerson({ circle: 1 }); };
+  document.getElementById("id-button-empty-demo").onclick = function () { runMenuAction("demo"); };
+  document.getElementById("id-button-link-mode").onclick = function () { setLinkMode(!graph.is_link_mode); };
+  document.getElementById("id-button-menu").onclick = function (evt) {
+    evt.stopPropagation();
+    const menu = document.getElementById("id-menu-more");
+    menu.hidden = !menu.hidden;
+  };
+  document.getElementById("id-menu-more").addEventListener("click", function (evt) {
+    const button = evt.target.closest("[data-action]");
+    if (button) runMenuAction(button.dataset.action);
+  });
+  document.addEventListener("click", function (evt) {
+    const menu = document.getElementById("id-menu-more");
+    if (!menu.hidden && !menu.contains(evt.target)) menu.hidden = true;
+  });
+
+  const search = document.getElementById("id-input-search");
+  search.addEventListener("input", function () { graph.setSearch(search.value); });
+  search.addEventListener("keydown", function (evt) {
+    if (evt.key === "Enter") {
+      const matches = graph.setSearch(search.value);
+      if (matches.length) {
+        const id = matches[0].id();
+        graph.centerOn(id);
+        ui.showPerson(id);
+      }
+    } else if (evt.key === "Escape") {
+      search.value = "";
+      graph.setSearch("");
+      search.blur();
+    }
+  });
+
+  document.getElementById("id-input-import").addEventListener("change", function (evt) {
+    const file = evt.target.files[0];
+    if (!file) return;
+    file.text().then(function (text) {
+      const data = normalizeData(JSON.parse(text));
+      store.replace(data, "import");
+      ui.toast(data.people.length + " personnes importées", { label: "Annuler", run: function () { store.undo(); } });
+    }).catch(function (err) {
+      alert("Import impossible : " + err.message);
+    }).finally(function () { evt.target.value = ""; });
+  });
+
+  /* --- Raccourcis clavier --- */
+  document.addEventListener("keydown", function (evt) {
+    const tag = (evt.target.tagName || "").toLowerCase();
+    const is_typing = tag === "input" || tag === "textarea" || tag === "select";
+    if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "z" && !is_typing) {
+      evt.preventDefault();
+      if (store.undo()) ui.toast("Annulé");
+      return;
+    }
+    if (is_typing || evt.ctrlKey || evt.metaKey || evt.altKey || document.getElementById("id-dialog-main").open) return;
+    if (evt.key === "n" || evt.key === "N") { evt.preventDefault(); ui.openAddPerson(); }
+    else if (evt.key === "l" || evt.key === "L") setLinkMode(!graph.is_link_mode);
+    else if (evt.key === "/") { evt.preventDefault(); search.focus(); }
+    else if (evt.key === "f" || evt.key === "F") graph.fit();
+    else if (evt.key === "Escape") {
+      if (graph.is_link_mode) setLinkMode(false);
+      ui.hidePanel();
+      graph.clearFocus();
+    }
+  });
+
+  /* --- PWA : installation et hors-ligne --- */
+  window.addEventListener("beforeinstallprompt", function (evt) {
+    evt.preventDefault();
+    deferred_install = evt;
+    document.getElementById("id-button-install").hidden = false;
+  });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function (err) { console.warn("Service worker non enregistré", err); });
+    });
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+  /* --- Démarrage --- */
+  renderLegend();
+  const saved_view = localStorage.getItem("social.view");
+  if (saved_view && saved_view !== "circles") {
+    document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("is-active", b.dataset.view === saved_view); });
+    graph.view = saved_view;
+  }
+  graph.sync(true);
+  updateEmptyState();
+  if (store.data.people.length > 20) {
+    const last = localStorage.getItem("social.last_backup");
+    if (!last || daysSince(last) > 30) {
+      ui.toast("Pense à sauvegarder ta carte", { label: "Sauvegarder", run: function () { runMenuAction("export"); } });
+    }
+  }
+})();

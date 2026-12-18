@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Social</title>
+  <meta name="description" content="Social : la carte géante de tes relations, basée sur les cercles de Dunbar.">
+  <meta name="theme-color" content="#0f1222">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/social.css">
+</head>
+<body>
+  <header id="id-header-main">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <span>Social</span>
+    </div>
+    <div class="view-switch" role="tablist" aria-label="Vue">
+      <button class="is-active" data-view="circles" id="id-button-view-circles" title="Cercles de Dunbar autour de toi">Cercles</button>
+      <button data-view="network" id="id-button-view-network" title="Réseau : qui connaît qui">Réseau</button>
+      <button data-view="groups" id="id-button-view-groups" title="Regroupé par groupe">Groupes</button>
+    </div>
+    <input id="id-input-search" type="search" placeholder="Rechercher…" autocomplete="off">
+    <div class="header-actions">
+      <button id="id-button-add-person" class="primary" title="Ajouter une personne (N)">+ Personne</button>
+      <button id="id-button-link-mode" title="Relier deux personnes (L)">🔗 Relier</button>
+      <button id="id-button-menu" title="Plus" aria-haspopup="true">☰</button>
+    </div>
+    <div id="id-menu-more" class="menu" hidden>
+      <button data-action="stats">📊 Statistiques &amp; à recontacter</button>
+      <button data-action="filters">🏷️ Filtrer par groupe</button>
+      <button data-action="fit">🎯 Recentrer</button>
+      <button data-action="png">🖼️ Exporter en image</button>
+      <button data-action="export">💾 Sauvegarder (JSON)</button>
+      <button data-action="import">📂 Importer (JSON)</button>
+      <button data-action="demo">✨ Charger un exemple</button>
+      <button data-action="help">❓ Le modèle</button>
+      <button data-action="reset" class="danger">🗑️ Tout effacer</button>
+      <button data-action="install" id="id-button-install" hidden>📲 Installer l'app</button>
+    </div>
+  </header>
+
+  <main id="id-main-graph">
+    <div id="id-div-graph"></div>
+    <div id="id-div-legend"></div>
+    <div id="id-div-banner" hidden></div>
+    <div id="id-div-empty" hidden>
+      <h2>Ta carte sociale est vide</h2>
+      <p>Commence par ajouter les personnes les plus proches de toi.<br>Elles iront dans le cercle intime.</p>
+      <button class="primary" id="id-button-empty-add">+ Ajouter une personne</button>
+      <button id="id-button-empty-demo">Voir un exemple</button>
+    </div>
+  </main>
+
+  <aside id="id-panel-side" hidden></aside>
+
+  <dialog id="id-dialog-main"><div id="id-div-dialog-body"></div></dialog>
+
+  <input type="file" id="id-input-import" accept="application/json,.json" hidden>
+  <div id="id-div-toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/cytoscape.min.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/graph.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
