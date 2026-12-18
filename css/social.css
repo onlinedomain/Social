@@ -224,3 +224,13 @@ dialog.cropper { width: auto; text-align: center; }
 .cropper-mask { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(10, 14, 28, .6); border: 2px solid rgba(255, 255, 255, .85); pointer-events: none; z-index: 1; }
 .cropper-zoom { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 20px; color: var(--muted); }
 .cropper-zoom input { flex: 1; padding: 0; accent-color: var(--accent); }
+
+/* --- Édition des groupes (paramètres) --- */
+.groups-editor { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.group-row { display: flex; align-items: center; gap: 8px; }
+.group-row input[type="text"] { flex: 1; min-width: 0; }
+.group-row small { flex: none; width: 52px; text-align: right; }
+.group-row input[type="color"] { -webkit-appearance: none; appearance: none; width: 40px; height: 40px; padding: 0; border: 2px solid var(--line); border-radius: 50%; background: none; cursor: pointer; flex: none; }
+.group-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.group-row input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.group-row input[type="color"]::-moz-color-swatch { border: 0; border-radius: 50%; }

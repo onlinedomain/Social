@@ -12,7 +12,8 @@
   par cercle entièrement réglables dans **Menu → Paramètres** (par défaut : 7/14 j, 30/60 j, 90/180 j, 365/730 j).
 - **Liaisons** entre personnes, avec un ressenti sur 5 crans, du vert au rouge :
   s'adorent · s'apprécient · se connaissent · tendu · se détestent (+ nature facultative : famille, couple, travail…).
-- **Groupes** (Famille, Travail, Sport…) : couleur du contour, secteur angulaire dans la vue Cercles.
+- **Groupes** (Famille, Travail, Sport…) : secteur angulaire dans la vue Cercles, bulles dans la vue Groupes.
+  Ajout, renommage, suppression et couleur de chaque groupe dans **Menu → Paramètres**.
 
 ## Utilisation
 

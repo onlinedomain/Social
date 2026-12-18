@@ -102,6 +102,31 @@ function getContactStatus(person, settings) {
   return "red";
 }
 
+/*
+ * normalizeGroups — Liste ordonnée des groupes avec leur couleur.
+ * Entrée : raw_groups (tableau [{ name, color }] ou absent), old_colors (ancien format { nom: couleur }),
+ *          people (personnes, pour ajouter les groupes utilisés mais absents de la liste).
+ * Sortie : tableau [{ name, color }] sans doublons.
+ */
+function normalizeGroups(raw_groups, old_colors, people) {
+  const list = [];
+  const seen = new Set();
+  const is_color = function (c) { return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c); };
+  const add = function (name, color) {
+    name = String(name || "").trim().slice(0, 30);
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    list.push({ name: name, color: is_color(color) ? color.toLowerCase() : GROUP_PALETTE[list.length % GROUP_PALETTE.length] });
+  };
+  if (Array.isArray(raw_groups)) {
+    raw_groups.forEach(function (g) { if (g) add(g.name, g.color); });
+  } else {
+    DEFAULT_GROUPS.forEach(function (name) { add(name, (old_colors || {})[name]); });
+  }
+  (people || []).forEach(function (p) { (p.groups || []).forEach(function (g) { add(g, (old_colors || {})[g]); }); });
+  return list;
+}
+
 const ME_ID = "me";
 const SCHEMA_VERSION = 2;
 
@@ -124,6 +149,7 @@ function createEmptyData(name) {
     people: [],
     links: [],
     group_colors: {},
+    groups: normalizeGroups(),
     settings: normalizeSettings()
   };
 }
@@ -253,6 +279,7 @@ function normalizeData(raw) {
     known_ids.add(person.id);
     data.people.push(person);
   });
+  data.groups = normalizeGroups(raw.groups, raw.group_colors, data.people);
   (raw.links || []).forEach(function (l) {
     if (!l || !known_ids.has(l.source) || !known_ids.has(l.target) || l.source === l.target) return;
     data.links.push(migrateLink(l));

@@ -146,6 +146,7 @@ class Ui {
         chip.className = "chip";
         chip.dataset.group = name;
         chip.textContent = name;
+        store.ensureGroup(name);
         chip.style.setProperty("--c", store.getGroupColor(name));
         box.insertBefore(chip, input);
       }
@@ -892,10 +893,30 @@ class Ui {
         return "<option value='" + o[0] + "'" + (settings.no_date === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
       }).join("") + "</select>" +
       "<label class='check'><input type='checkbox' name='show_ring'" + (settings.show_ring ? " checked" : "") + "> Afficher l'anneau de couleur autour des personnes</label>" +
-      "<div class='actions'><button type='button' class='danger' data-defaults>Valeurs par défaut</button>" +
+      "<button type='button' class='small' data-defaults>Remettre les délais par défaut</button>" +
+      "<h3>Groupes</h3>" +
+      "<p class='muted'>Renomme, change la couleur (touche la pastille) ou supprime un groupe. Un renommage s'applique à toutes les personnes du groupe ; " +
+      "une suppression retire le groupe des personnes (bouton « Annuler » juste après l&#39;enregistrement).</p>" +
+      "<div class='groups-editor'>" + store.getAllGroups().map(function (name) {
+        const count = store.data.people.filter(function (p) { return p.groups.indexOf(name) !== -1; }).length;
+        return self.groupRowHtml(name, store.getGroupColor(name), count);
+      }).join("") + "</div>" +
+      "<button type='button' data-add-group>+ Ajouter un groupe</button>" +
+      "<div class='actions'>" +
       "<button type='button' data-close>Annuler</button><button type='submit' class='primary'>Enregistrer</button></div></form>"
     );
     const form = root.querySelector("form");
+    const editor = root.querySelector(".groups-editor");
+    editor.addEventListener("click", function (evt) {
+      const remove = evt.target.closest("[data-remove-group]");
+      if (remove) remove.closest(".group-row").remove();
+    });
+    root.querySelector("[data-add-group]").onclick = function () {
+      const used = new Set(Array.from(editor.querySelectorAll("input[type='color']")).map(function (i) { return i.value; }));
+      const color = GROUP_PALETTE.find(function (c) { return !used.has(c); }) || GROUP_PALETTE[0];
+      editor.insertAdjacentHTML("beforeend", self.groupRowHtml("", color, 0));
+      editor.lastElementChild.querySelector("input[type='text']").focus();
+    };
     root.querySelector("[data-defaults]").onclick = function () {
       CIRCLES.forEach(function (c) {
         form.elements["green_" + c.id].value = DEFAULT_SETTINGS.contact[c.id].green;
@@ -910,11 +931,48 @@ class Ui {
       CIRCLES.forEach(function (c) {
         raw.contact[c.id] = { green: form.elements["green_" + c.id].value, red: form.elements["red_" + c.id].value };
       });
-      store.update("settings", function (data) { data.settings = normalizeSettings(raw); });
+      // Groupes : nouvelle liste, renommages et suppressions
+      const groups = [];
+      const renames = {};
+      const kept = new Set();
+      editor.querySelectorAll(".group-row").forEach(function (row) {
+        const name = row.querySelector("input[type='text']").value.trim().slice(0, 30);
+        const original = row.dataset.original;
+        if (!name) return;
+        if (original) { kept.add(original); if (original !== name) renames[original] = name; }
+        if (!groups.some(function (g) { return g.name === name; })) groups.push({ name: name, color: row.querySelector("input[type='color']").value });
+      });
+      const deleted = new Set(store.getAllGroups().filter(function (g) { return !kept.has(g); }));
+      store.update("settings", function (data) {
+        data.settings = normalizeSettings(raw);
+        data.groups = groups;
+        data.people.forEach(function (p) {
+          const next = [];
+          p.groups.forEach(function (g) {
+            if (deleted.has(g)) return;
+            const name = renames[g] || g;
+            if (next.indexOf(name) === -1) next.push(name);
+          });
+          p.groups = next;
+        });
+      });
+      if (self.graph.hidden_groups.size) { self.graph.setHiddenGroups(new Set()); self.updateBanner(); }
       self.closeDialog();
       self.refreshPanel();
-      self.toast("Paramètres enregistrés");
+      self.toast("Paramètres enregistrés", { label: "Annuler", run: function () { store.undo(); } });
     });
+  }
+
+  /*
+   * groupRowHtml — Ligne d'édition d'un groupe (couleur, nom, nombre de personnes, suppression).
+   * Entrée : name (string, "" pour un nouveau), color (hex), count (number). Sortie : string HTML.
+   */
+  groupRowHtml(name, color, count) {
+    return "<div class='group-row' data-original='" + escapeHtml(name) + "'>" +
+      "<input type='color' value='" + escapeHtml(color) + "' aria-label='Couleur du groupe'>" +
+      "<input type='text' maxlength='30' value='" + escapeHtml(name) + "' placeholder='Nom du groupe' aria-label='Nom du groupe'>" +
+      "<small class='muted'>" + count + " pers.</small>" +
+      "<button type='button' class='icon' data-remove-group title='Supprimer le groupe' aria-label='Supprimer le groupe'>✕</button></div>";
   }
 
   /*

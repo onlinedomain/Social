@@ -169,24 +169,47 @@ class Store {
   }
 
   /*
-   * getAllGroups — Tous les groupes utilisés + groupes par défaut.
-   * Entrée : aucune. Sortie : tableau de strings triés (utilisés d'abord).
+   * getAllGroups — Noms de tous les groupes, dans l'ordre défini dans les paramètres.
+   * Un groupe créé depuis la fiche d'une personne est ajouté automatiquement à la liste.
+   * Entrée : aucune. Sortie : tableau de strings.
    */
   getAllGroups() {
-    const used = new Set();
-    this.data.people.forEach(function (p) { p.groups.forEach(function (g) { used.add(g); }); });
-    const rest = DEFAULT_GROUPS.filter(function (g) { return !used.has(g); });
-    return Array.from(used).sort(function (a, b) { return a.localeCompare(b, "fr"); }).concat(rest);
+    const data = this.data;
+    if (!Array.isArray(data.groups)) data.groups = normalizeGroups(null, data.group_colors, data.people);
+    const self = this;
+    data.people.forEach(function (p) { p.groups.forEach(function (g) { self.ensureGroup(g); }); });
+    return data.groups.map(function (g) { return g.name; });
   }
 
   /*
-   * getGroupColor — Couleur stable d'un groupe.
+   * ensureGroup — Ajoute un groupe à la liste s'il n'y est pas (couleur libre de la palette).
+   * Entrée : name (string). Sortie : aucune.
+   */
+  ensureGroup(name) {
+    const data = this.data;
+    if (!Array.isArray(data.groups)) data.groups = normalizeGroups(null, data.group_colors, data.people);
+    if (!name || data.groups.some(function (g) { return g.name === name; })) return;
+    const used = new Set(data.groups.map(function (g) { return g.color; }));
+    const color = GROUP_PALETTE.find(function (c) { return !used.has(c); }) || this.hashColor(name);
+    data.groups.push({ name: name, color: color });
+  }
+
+  /*
+   * hashColor — Couleur de la palette déduite d'un nom (stable).
+   * Entrée : name (string). Sortie : couleur hexadécimale.
+   */
+  hashColor(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+    return GROUP_PALETTE[hash % GROUP_PALETTE.length];
+  }
+
+  /*
+   * getGroupColor — Couleur d'un groupe (définie dans les paramètres).
    * Entrée : group (string). Sortie : couleur hexadécimale.
    */
   getGroupColor(group) {
-    if (this.data.group_colors[group]) return this.data.group_colors[group];
-    let hash = 0;
-    for (let i = 0; i < group.length; i++) hash = (hash * 31 + group.charCodeAt(i)) >>> 0;
-    return GROUP_PALETTE[hash % GROUP_PALETTE.length];
+    const found = Array.isArray(this.data.groups) && this.data.groups.find(function (g) { return g.name === group; });
+    return found ? found.color : this.hashColor(group);
   }
 }
