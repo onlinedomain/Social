@@ -73,6 +73,37 @@
   }
 
   /*
+   * exportBackup — Sauvegarde complète (personnes, liaisons, groupes, paramètres ET photos) dans un fichier JSON.
+   * Sur téléphone, passe par le menu de partage (« Enregistrer dans Fichiers »…), sinon téléchargement classique.
+   * Entrée : stamp (date AAAA-MM-JJ pour le nom du fichier). Sortie : aucune.
+   */
+  function exportBackup(stamp) {
+    const data = store.exportData();
+    const photo_count = data.people.filter(function (p) { return p.photo; }).length + (data.me.photo ? 1 : 0);
+    const filename = "social-" + stamp + ".json";
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const summary = data.people.length + " personnes et " + photo_count + " photo" + (photo_count > 1 ? "s" : "");
+    const done = function (message) {
+      localStorage.setItem("social.last_backup", stamp);
+      ui.toast(message + " : " + summary);
+    };
+    const is_touch = window.matchMedia("(pointer: coarse)").matches;
+    let file = null;
+    try { file = new File([blob], filename, { type: "application/json" }); } catch (err) { file = null; }
+    if (is_touch && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: "Sauvegarde Social" }).then(function () { done("Sauvegarde enregistrée"); })
+        .catch(function (err) {
+          if (err && err.name === "AbortError") return; // partage annulé par l'utilisateur
+          downloadBlob(blob, filename);
+          done("Sauvegarde téléchargée");
+        });
+      return;
+    }
+    downloadBlob(blob, filename);
+    done("Sauvegarde téléchargée");
+  }
+
+  /*
    * runMenuAction — Exécute une action du menu « ☰ ».
    * Entrée : action (string). Sortie : aucune.
    */
@@ -86,11 +117,7 @@
     }
     else if (action === "fit") graph.fit();
     else if (action === "png") downloadBlob(graph.exportPng(), "social-" + stamp + ".png");
-    else if (action === "export") {
-      downloadBlob(new Blob([JSON.stringify(store.exportData())], { type: "application/json" }), "social-" + stamp + ".json");
-      localStorage.setItem("social.last_backup", stamp);
-      ui.toast("Sauvegarde téléchargée");
-    } else if (action === "import") document.getElementById("id-input-import").click();
+    else if (action === "export") exportBackup(stamp); else if (action === "import") document.getElementById("id-input-import").click();
     else if (action === "settings") ui.openSettings();
     else if (action === "demo") {
       store.replace(createDemoData(), "demo");
@@ -175,7 +202,9 @@
       const data = normalizeData(raw);
       store.importPhotos(raw);
       store.replace(data, "import");
-      ui.toast(data.people.length + " personnes importées", { label: "Annuler", run: function () { store.undo(); } });
+      const photo_count = (raw.people || []).filter(function (p) { return p && typeof p.photo === "string"; }).length + (raw.me && raw.me.photo ? 1 : 0);
+      ui.toast(data.people.length + " personnes et " + photo_count + " photo" + (photo_count > 1 ? "s" : "") + " importées",
+        { label: "Annuler", run: function () { store.undo(); } });
     }).catch(function (err) {
       alert("Import impossible : " + err.message);
     }).finally(function () { evt.target.value = ""; });
