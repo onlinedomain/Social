@@ -26,6 +26,7 @@
 - Toucher une liaison : modifier son ressenti, sa nature, ou la supprimer.
 - Sur téléphone : vues (Cercles, Réseau, Groupes) dans la barre du bas, **+** en bas à gauche, menu en bas à droite,
   filtre par groupe en haut à droite.
+- Filtre (en haut à droite) : par statut de contact (bouton « Seulement à recontacter ») et par groupe.
 - Menu : statistiques (cercles, à recontacter, anniversaires, super-connecteurs, tensions), afficher / masquer les
   liaisons, recentrer, export PNG, sauvegarde / import JSON, aide.
 - **Confidentialité** : les données restent dans le navigateur (localStorage), rien n'est envoyé à un serveur.

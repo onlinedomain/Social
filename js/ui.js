@@ -824,47 +824,82 @@ class Ui {
   openFilters() {
     const self = this;
     const store = this.store;
+    const graph = this.graph;
     const used = new Set();
     store.data.people.forEach(function (p) { (p.groups.length ? p.groups : [NO_GROUP]).forEach(function (g) { used.add(g); }); });
-    const groups = Array.from(used).sort(function (a, b) { return a.localeCompare(b, "fr"); });
-    const hidden = this.graph.hidden_groups;
+    const groups = store.getAllGroups().filter(function (g) { return used.has(g); }).concat(used.has(NO_GROUP) ? [NO_GROUP] : []);
+    const counts = { green: 0, yellow: 0, red: 0, none: 0 };
+    store.data.people.forEach(function (p) { counts[store.getStatus(p)]++; });
     const root = this.openDialog(
-      "<h2>Groupes affichés</h2>" +
-      (groups.length ? "<div class='chips'>" + groups.map(function (g) {
-        return "<button class='chip" + (hidden.has(g) ? "" : " is-on") + "' data-group='" + escapeHtml(g) + "' style='--c:" +
+      "<h2>Filtrer</h2>" +
+      "<h3>Contact</h3>" +
+      "<button type='button' class='primary small' data-only-overdue>Seulement à recontacter (" + (counts.red + counts.yellow) + ")</button>" +
+      "<div class='chips' data-role='status' style='margin-top:10px'>" + ["red", "yellow", "green", "none"].map(function (k) {
+        return "<button class='chip" + (graph.hidden_statuses.has(k) ? "" : " is-on") + "' data-status='" + k + "' style='--c:" + CONTACT_STATUS[k].color + "'>" +
+          escapeHtml(CONTACT_STATUS[k].name) + " (" + counts[k] + ")</button>";
+      }).join("") + "</div>" +
+      "<h3>Groupes</h3>" +
+      (groups.length ? "<div class='chips' data-role='group'>" + groups.map(function (g) {
+        return "<button class='chip" + (graph.hidden_groups.has(g) ? "" : " is-on") + "' data-group='" + escapeHtml(g) + "' style='--c:" +
           (g === NO_GROUP ? "#868e96" : store.getGroupColor(g)) + "'>" + escapeHtml(g) + "</button>";
       }).join("") + "</div>" : "<p class='muted'>Aucun groupe pour l'instant.</p>") +
       "<div class='actions'><button data-all>Tout afficher</button><button class='primary' data-close>OK</button></div>"
     );
+    const apply = function () {
+      const statuses = new Set();
+      root.querySelectorAll("[data-status]:not(.is-on)").forEach(function (c) { statuses.add(c.dataset.status); });
+      const hidden_groups = new Set();
+      root.querySelectorAll("[data-group]:not(.is-on)").forEach(function (c) { hidden_groups.add(c.dataset.group); });
+      graph.hidden_statuses = statuses;
+      graph.setHiddenGroups(hidden_groups);
+      self.updateBanner();
+    };
     root.querySelectorAll(".chip").forEach(function (chip) {
-      chip.onclick = function () {
-        chip.classList.toggle("is-on");
-        const next = new Set();
-        root.querySelectorAll(".chip:not(.is-on)").forEach(function (c) { next.add(c.dataset.group); });
-        self.graph.setHiddenGroups(next);
-        self.updateBanner();
-      };
+      chip.onclick = function () { chip.classList.toggle("is-on"); apply(); };
     });
+    root.querySelector("[data-only-overdue]").onclick = function () {
+      root.querySelectorAll("[data-status]").forEach(function (c) {
+        c.classList.toggle("is-on", c.dataset.status === "red" || c.dataset.status === "yellow");
+      });
+      apply();
+      self.closeDialog();
+      graph.fitPeople();
+    };
     root.querySelector("[data-all]").onclick = function () {
       root.querySelectorAll(".chip").forEach(function (c) { c.classList.add("is-on"); });
-      self.graph.setHiddenGroups(new Set());
-      self.updateBanner();
+      apply();
     };
   }
 
   /*
-   * updateBanner — Bandeau d'état (mode Relier, filtre actif).
+   * clearFilters — Retire tous les filtres (groupes et contact).
+   * Entrée : aucune. Sortie : aucune.
+   */
+  clearFilters() {
+    this.graph.hidden_statuses = new Set();
+    this.graph.setHiddenGroups(new Set());
+    this.updateBanner();
+  }
+
+  /*
+   * updateBanner — Bandeau d'état (filtres actifs).
    * Entrée : aucune. Sortie : aucune.
    */
   updateBanner() {
     const banner = document.getElementById("id-div-banner");
-    const count = this.graph.hidden_groups.size;
-    banner.innerHTML = count ? "Filtre actif : " + count + " groupe(s) masqué(s) <button data-banner='filter'>Tout afficher</button>" : "";
-    banner.hidden = !count;
-    document.getElementById("id-button-filter").classList.toggle("is-active", count > 0);
+    const graph = this.graph;
+    const parts = [];
+    const statuses = graph.hidden_statuses;
+    if (statuses.size === 2 && statuses.has("green") && statuses.has("none")) parts.push("À recontacter uniquement");
+    else if (statuses.size) parts.push(statuses.size + " statut(s) masqué(s)");
+    if (graph.hidden_groups.size) parts.push(graph.hidden_groups.size + " groupe(s) masqué(s)");
+    const is_active = parts.length > 0;
+    banner.innerHTML = is_active ? "Filtre : " + escapeHtml(parts.join(" · ")) + " <button data-banner='filter'>Tout afficher</button>" : "";
+    banner.hidden = !is_active;
+    document.getElementById("id-button-filter").classList.toggle("is-active", is_active);
     const self = this;
     const button = banner.querySelector("[data-banner]");
-    if (button) button.onclick = function () { self.graph.setHiddenGroups(new Set()); self.updateBanner(); };
+    if (button) button.onclick = function () { self.clearFilters(); };
   }
 
   /*
@@ -956,7 +991,7 @@ class Ui {
           p.groups = next;
         });
       });
-      if (self.graph.hidden_groups.size) { self.graph.setHiddenGroups(new Set()); self.updateBanner(); }
+      if (self.graph.hidden_groups.size) { self.graph.hidden_groups = new Set(); self.graph.applyFilters(); self.updateBanner(); }
       self.closeDialog();
       self.refreshPanel();
       self.toast("Paramètres enregistrés", { label: "Annuler", run: function () { store.undo(); } });

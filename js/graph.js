@@ -26,6 +26,7 @@ class GraphView {
     this.link_targets = [];       // [{ id, feeling }] en mode liaison
     this.is_links_visible = true;
     this.hidden_groups = new Set();
+    this.hidden_statuses = new Set();   // statuts de contact masqués ("green", "yellow", "red", "none")
     this.search_text = "";
     this.hold_time = 0;
     this.cy = cytoscape({
@@ -597,16 +598,26 @@ class GraphView {
   }
 
   /*
+   * setHiddenStatuses — Masque les personnes selon leur statut de contact.
+   * Entrée : hidden (Set de statuts). Sortie : aucune.
+   */
+  setHiddenStatuses(hidden) {
+    this.hidden_statuses = hidden;
+    this.applyFilters();
+  }
+
+  /*
    * applyFilters — Applique le filtre de groupes.
    * Entrée : aucune. Sortie : aucune.
    */
   applyFilters() {
     const hidden = this.hidden_groups;
+    const hidden_statuses = this.hidden_statuses;
     const store = this.store;
     this.cy.nodes().not(".me, .ring, .group-box").forEach(function (n) {
       const p = store.getPerson(n.id());
       const groups = p && p.groups.length ? p.groups : [NO_GROUP];
-      const is_visible = groups.some(function (g) { return !hidden.has(g); });
+      const is_visible = groups.some(function (g) { return !hidden.has(g); }) && !(p && hidden_statuses.has(store.getStatus(p)));
       n.toggleClass("hidden", !is_visible);
     });
   }
@@ -617,6 +628,15 @@ class GraphView {
    */
   fit() {
     this.cy.animate({ fit: { eles: this.cy.elements(":visible"), padding: 40 } }, { duration: 400 });
+  }
+
+  /*
+   * fitPeople — Recadre sur les personnes visibles (sans les cercles), par ex. après un filtre.
+   * Entrée : aucune. Sortie : aucune.
+   */
+  fitPeople() {
+    const eles = this.cy.nodes().not(".ring, .group-box, .hidden");
+    if (eles.length) this.cy.animate({ fit: { eles: eles, padding: 80 } }, { duration: 400 });
   }
 
   /*
