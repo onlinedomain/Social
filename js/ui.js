@@ -259,7 +259,9 @@ class Ui {
     if (input) input.addEventListener("change", function () {
       const file = input.files[0];
       if (!file) return;
-      resizePhoto(file).then(function (data_url) {
+      input.value = ""; // pour pouvoir rechoisir la même image
+      openCropper(file).then(function (data_url) {
+        if (!data_url) return;
         const avatar = root.querySelector(".photo-picker .avatar");
         if (avatar) avatar.innerHTML = "<img src='" + data_url + "' alt=''>";
         on_change(data_url);

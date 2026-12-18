@@ -215,3 +215,12 @@ dialog h3 { margin: 20px 0 8px; font-size: 15px; }
   #id-div-toast { bottom: calc(var(--bar-h) + env(safe-area-inset-bottom) + var(--fab) + 24px); max-width: calc(100vw - 24px); }
   .bar { grid-template-columns: 110px 1fr 30px 50px; }
 }
+
+/* --- Cadrage des photos --- */
+dialog.cropper { width: auto; text-align: center; }
+.cropper-view { position: relative; overflow: hidden; margin: 12px auto 0; border-radius: 16px; background: #000; touch-action: none; cursor: grab; }
+.cropper-view:active { cursor: grabbing; }
+.cropper-img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.cropper-mask { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(10, 14, 28, .6); border: 2px solid rgba(255, 255, 255, .85); pointer-events: none; z-index: 1; }
+.cropper-zoom { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 20px; color: var(--muted); }
+.cropper-zoom input { flex: 1; padding: 0; accent-color: var(--accent); }
